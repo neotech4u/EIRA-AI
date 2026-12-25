@@ -1,7 +1,7 @@
 {
   "name": "eira-ai",
   "type": "module",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "An AI research workspace in your Zotero side panel: read, organize, and discover papers.",
   "config": {
     "addonName": "EIRA AI",
@@ -14,7 +14,7 @@
     "type": "git",
     "url": "git+https://github.com/neotech4u/EIRA-AI.git"
   },
-  "author": "neotech4u",
+  "author": "Mohamed Usman T M",
   "bugs": {
     "url": "https://github.com/neotech4u/EIRA-AI/issues"
   },
