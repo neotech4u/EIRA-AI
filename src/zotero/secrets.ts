@@ -1,0 +1,75 @@
+import type { ProviderId } from "../ai/types";
+
+/**
+ * API keys live in Zotero's login manager, not in prefs or conversation files.
+ * Zotero 11 requires the async login-manager methods.
+ */
+const LOGIN_ORIGIN = "https://eira-ai.invalid";
+const LOGIN_REALM = "EIRA AI API key";
+
+function log(message: string, error?: unknown): void {
+  const detail = error instanceof Error ? `: ${error.message}` : "";
+  Zotero.debug(`[ZRCopilot] ${message}${detail}`);
+}
+
+function createLoginInfo(provider: ProviderId, apiKey: string): nsILoginInfo {
+  const info = Cc["@mozilla.org/login-manager/loginInfo;1"].createInstance(
+    Ci.nsILoginInfo,
+  ) as nsILoginInfo;
+  info.init(LOGIN_ORIGIN, "", LOGIN_REALM, provider, apiKey, "", "");
+  return info;
+}
+
+async function findLogins(provider: ProviderId): Promise<nsILoginInfo[]> {
+  await Services.logins.initializationPromise;
+  const logins = (await Services.logins.searchLoginsAsync({
+    origin: LOGIN_ORIGIN,
+    username: provider,
+  })) as nsILoginInfo[];
+  return logins.filter(
+    (login) => login.origin === LOGIN_ORIGIN && login.username === provider,
+  );
+}
+
+export async function getApiKey(provider: ProviderId): Promise<string> {
+  if (provider === "mock") {
+    return "";
+  }
+  try {
+    const logins = await findLogins(provider);
+    return logins[0]?.password ?? "";
+  } catch (error) {
+    log(`Could not read API key from login manager`, error);
+    return "";
+  }
+}
+
+export async function setApiKey(provider: ProviderId, apiKey: string): Promise<void> {
+  if (provider === "mock") {
+    return;
+  }
+  await Services.logins.initializationPromise;
+  const existing = await findLogins(provider);
+  for (const login of existing) {
+    // nsILoginManager only exposes the synchronous removeLogin().
+    Services.logins.removeLogin(login);
+  }
+  const trimmed = apiKey.trim();
+  if (trimmed) {
+    await Services.logins.addLoginAsync(createLoginInfo(provider, trimmed));
+  }
+}
+
+export async function hasApiKey(provider: ProviderId): Promise<boolean> {
+  return (await getApiKey(provider)).length > 0;
+}
+
+export async function clearAllApiKeys(): Promise<void> {
+  for (const provider of ["openai", "compatible", "gemini", "anthropic"] as ProviderId[]) {
+    try {
+      await setApiKey(provider, "");
+    } catch (error) {
+      log(`Could not clear API key for ${provider}`, error);
+    }
+  }
+}

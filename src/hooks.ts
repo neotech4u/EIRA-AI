@@ -1,0 +1,83 @@
+import { config } from "../package.json";
+import { registerReaderSelectionPopup } from "./zotero/selectionPopup";
+import { sidePane } from "./zotero/sidePane";
+import { registerPrefsPane } from "./zotero/prefsPane";
+
+function log(message: string, error?: unknown): void {
+  const detail = error instanceof Error ? `: ${error.message}` : "";
+  Zotero.debug(`[ZRCopilot] ${message}${detail}`);
+}
+
+async function onStartup(): Promise<void> {
+  await Promise.all([
+    Zotero.initializationPromise,
+    Zotero.unlockPromise,
+    Zotero.uiReadyPromise,
+  ]);
+
+  // The preference pane and reader popup rely on official Zotero APIs. Their
+  // failure must not prevent the side panel from loading, so each step is
+  // isolated.
+  try {
+    await registerPrefsPane();
+  } catch (error) {
+    log("Could not register preferences pane", error);
+  }
+
+  try {
+    registerReaderSelectionPopup(sidePane);
+  } catch (error) {
+    log("Could not register reader selection popup", error);
+  }
+
+  const windows = Zotero.getMainWindows() as any[];
+  for (const win of windows) {
+    await onMainWindowLoad(win);
+  }
+
+  addon.data.initialized = true;
+  log("started");
+}
+
+async function onMainWindowLoad(win: any): Promise<void> {
+  if (!win?.document) {
+    return;
+  }
+  try {
+    sidePane.ensureForWindow(win);
+  } catch (error) {
+    // A Zotero markup change must never break the window itself.
+    log("Could not inject side panel into main window", error);
+  }
+}
+
+async function onMainWindowUnload(win: any): Promise<void> {
+  try {
+    sidePane.removeForWindow(win);
+  } catch (error) {
+    log("Could not remove side panel from main window", error);
+  }
+}
+
+async function onShutdown(): Promise<void> {
+  try {
+    sidePane.removeAll();
+  } catch (error) {
+    log("Could not remove side panels during shutdown", error);
+  }
+  // Zotero removes reader selection-popup listeners registered with our
+  // plugin ID automatically when the plugin shuts down.
+  addon.data.alive = false;
+  try {
+    delete (Zotero as any)[config.addonInstance];
+  } catch (error) {
+    log("Could not remove plugin instance", error);
+  }
+}
+
+export default {
+  onStartup,
+  onShutdown,
+  onMainWindowLoad,
+  onMainWindowUnload,
+};

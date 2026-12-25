@@ -1,0 +1,65 @@
+{
+  "name": "eira-ai",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "An AI research workspace in your Zotero side panel: read, organize, and discover papers.",
+  "config": {
+    "addonName": "EIRA AI",
+    "addonID": "eira-ai@neotech4u.github.io",
+    "addonRef": "zrcopilot",
+    "addonInstance": "EIRAAI",
+    "prefsPrefix": "extensions.zotero.zrcopilot"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neotech4u/EIRA-AI.git"
+  },
+  "author": "neotech4u",
+  "bugs": {
+    "url": "https://github.com/neotech4u/EIRA-AI/issues"
+  },
+  "homepage": "https://github.com/neotech4u/EIRA-AI#readme",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "start": "zotero-plugin serve",
+    "build": "zotero-plugin build && tsc --noEmit",
+    "test:unit": "node --import tsx --test test/unit/*.test.ts",
+    "lint:check": "prettier --check . && eslint .",
+    "lint:fix": "prettier --write . && eslint . --fix",
+    "release": "zotero-plugin release",
+    "test": "zotero-plugin test",
+    "update-deps": "npm update --save"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zotero-plugin-toolkit": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@zotero-plugin/eslint-config": "^0.6.10",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.20.0",
+    "typescript": "^7.0.2",
+    "zotero-plugin-scaffold": "^0.9.4",
+    "zotero-types": "^4.1.3"
+  },
+  "prettier": {
+    "printWidth": 80,
+    "tabWidth": 2,
+    "endOfLine": "lf",
+    "overrides": [
+      {
+        "files": [
+          "*.xhtml"
+        ],
+        "options": {
+          "htmlWhitespaceSensitivity": "css"
+        }
+      }
+    ]
+  }
+}

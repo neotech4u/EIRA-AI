@@ -1,0 +1,114 @@
+<vbox id="zrcopilot-prefs" class="zrcopilot-prefs" flex="1">
+  <html:div class="zrc-prefs-head">
+    <html:h2>EIRA AI</html:h2>
+    <html:p>
+      Requests go directly from Zotero to the provider you choose. API keys
+      are stored in Zotero's login manager, never in preferences or chat
+      history. Nothing is sent until you press Send in the side panel.
+    </html:p>
+  </html:div>
+
+  <html:div class="zrc-prefs-card">
+    <html:label class="zrc-prefs-label" for="zrcopilot-provider"
+      >Provider</html:label
+    >
+    <html:select id="zrcopilot-provider" class="zrc-prefs-input"></html:select>
+    <html:p class="zrc-prefs-help" id="zrcopilot-provider-help"></html:p>
+
+    <html:label class="zrc-prefs-label" for="zrcopilot-base-url"
+      >Base URL</html:label
+    >
+    <html:input
+      id="zrcopilot-base-url"
+      class="zrc-prefs-input"
+      type="url"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder="Provider default"
+    />
+    <html:p class="zrc-prefs-help" id="zrcopilot-base-url-help">
+      Leave blank to use the provider's default endpoint. Plain http:// is
+      only accepted for local servers on this computer.
+    </html:p>
+
+    <html:label class="zrc-prefs-label" for="zrcopilot-model"
+      >Model ID</html:label
+    >
+    <html:input
+      id="zrcopilot-model"
+      class="zrc-prefs-input"
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+    />
+    <html:p class="zrc-prefs-help" id="zrcopilot-model-help">
+      Enter the exact model ID from your provider. Model names change often,
+      so the add-on does not hard-code a list.
+    </html:p>
+
+    <html:label class="zrc-prefs-label" for="zrcopilot-api-key"
+      >API key</html:label
+    >
+    <html:div class="zrc-prefs-key-row">
+      <html:input
+        id="zrcopilot-api-key"
+        class="zrc-prefs-input"
+        type="password"
+        spellcheck="false"
+        autocomplete="new-password"
+        placeholder="Paste a key to save or replace it"
+      />
+      <html:button
+        id="zrcopilot-clear-key"
+        class="zrc-prefs-button"
+        type="button"
+      >
+        Clear saved key
+      </html:button>
+    </html:div>
+    <html:p class="zrc-prefs-help" id="zrcopilot-key-help"></html:p>
+
+    <html:label class="zrc-prefs-label" for="zrcopilot-max-tokens"
+      >Maximum output tokens</html:label
+    >
+    <html:input
+      id="zrcopilot-max-tokens"
+      class="zrc-prefs-input zrc-prefs-input-small"
+      type="number"
+      min="128"
+      max="16384"
+      step="64"
+    />
+    <html:p class="zrc-prefs-help">
+      Upper limit on the length of a single answer. Typical values are 1024
+      to 4096.
+    </html:p>
+  </html:div>
+
+  <html:div class="zrc-prefs-actions">
+    <html:button
+      id="zrcopilot-save"
+      class="zrc-prefs-button zrc-prefs-button-primary"
+      type="button"
+    >
+      Save settings
+    </html:button>
+    <html:button id="zrcopilot-test" class="zrc-prefs-button" type="button">
+      Test connection
+    </html:button>
+    <html:span
+      id="zrcopilot-settings-status"
+      class="zrc-prefs-status"
+      role="status"
+      aria-live="polite"
+    ></html:span>
+  </html:div>
+
+  <html:p class="zrc-prefs-footnote">
+    Supported providers: OpenAI (Responses API), OpenAI-compatible Chat
+    Completions servers (OpenRouter, Groq, Together, DeepSeek, LM Studio,
+    Ollama), Google Gemini, and Anthropic Claude. The add-on never uploads
+    your library or PDF files; only the context chips you attach are included
+    in a request.
+  </html:p>
+</vbox>

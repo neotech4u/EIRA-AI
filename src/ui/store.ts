@@ -1,0 +1,456 @@
+import {
+  createProvider,
+  friendlyError,
+  PROVIDER_LABELS,
+  validateProviderConfig,
+  type ProviderConfig,
+} from "../ai";
+import {
+  buildAskMessages,
+  makeSelectionChipId,
+  type ContextChip,
+  type PaperBrief,
+} from "../core/prompt";
+import {
+  getSelectedItemsSnapshot,
+  lookupByAttachmentID,
+  lookupByItemID,
+  lookupByItemKey,
+} from "../zotero/items";
+import { saveAnswerAsNote } from "../zotero/notes";
+import {
+  getSelectedProvider,
+  loadProviderConfig,
+} from "../zotero/providerConfig";
+
+export type PanelTab = "ask" | "organize" | "discover";
+
+export interface UiMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: number;
+  error?: boolean;
+  stopped?: boolean;
+  contextLabels?: string[];
+}
+
+export interface PanelState {
+  activeTab: PanelTab;
+  chips: ContextChip[];
+  messages: UiMessage[];
+  draft: string;
+  isStreaming: boolean;
+  status: string | null;
+  notice: string | null;
+  lastSavedNote: string | null;
+  providerLabel: string;
+  contextPreview: boolean;
+  busyAddingContext: boolean;
+}
+
+function uid(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function emptyPaper(): PaperBrief {
+  return {
+    itemKey: "",
+    title: "",
+    creators: [],
+    year: "",
+    itemType: "",
+    abstract: "",
+    tags: [],
+  };
+}
+
+class PanelStore {
+  private state: PanelState = {
+    activeTab: "ask",
+    chips: [],
+    messages: [],
+    draft: "",
+    isStreaming: false,
+    status: null,
+    notice: null,
+    lastSavedNote: null,
+    providerLabel: "Provider: check Settings",
+    contextPreview: false,
+    busyAddingContext: false,
+  };
+
+  private listeners = new Set<() => void>();
+  private abortController: AbortController | null = null;
+  private readonly maxChips = 6;
+
+  getSnapshot = (): PanelState => this.state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  private set(patch: Partial<PanelState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of [...this.listeners]) {
+      try {
+        listener();
+      } catch (error) {
+        Zotero.debug(`[ZRCopilot] UI listener failed: ${String(error)}`);
+      }
+    }
+  }
+
+  setActiveTab(activeTab: PanelTab): void {
+    this.set({ activeTab });
+  }
+
+  async refreshProviderLabel(): Promise<void> {
+    try {
+      const provider = getSelectedProvider();
+      this.set({
+        providerLabel: `Provider: ${PROVIDER_LABELS[provider] ?? provider}`,
+      });
+    } catch {
+      // Keep the existing label; the next Send reports configuration errors.
+    }
+  }
+
+  setDraft(draft: string): void {
+    this.set({ draft });
+  }
+
+  setNotice(notice: string | null): void {
+    this.set({ notice });
+  }
+
+  setStatus(status: string | null): void {
+    this.set({ status });
+  }
+
+  toggleContextPreview(): void {
+    this.set({ contextPreview: !this.state.contextPreview });
+  }
+
+  removeChip(id: string): void {
+    this.set({ chips: this.state.chips.filter((chip) => chip.id !== id) });
+  }
+
+  clearChips(): void {
+    this.set({ chips: [] });
+  }
+
+  private addChip(chip: ContextChip): void {
+    const chips = this.state.chips.filter((existing) => existing.id !== chip.id);
+    if (chips.length >= this.maxChips) {
+      this.set({
+        status: `You can attach up to ${this.maxChips} context chips. Remove one first.`,
+      });
+      return;
+    }
+    this.set({
+      chips: [...chips, chip],
+      activeTab: "ask",
+      contextPreview: false,
+      status: null,
+    });
+  }
+
+  /** Called by the reader "Ask AI" popup after the user clicks it. */
+  async addReaderSelection(payload: {
+    attachmentID?: number;
+    selectedText: string;
+    pageLabel: string;
+  }): Promise<void> {
+    const selectedText = payload.selectedText.trim();
+    if (!selectedText) {
+      this.set({ status: "No text was selected." });
+      return;
+    }
+    this.set({ busyAddingContext: true });
+    try {
+      const lookup = await lookupByAttachmentID(payload.attachmentID);
+      const paper = lookup?.paper ?? {
+        ...emptyPaper(),
+        title: "This PDF",
+        itemType: "document",
+      };
+      const id = makeSelectionChipId();
+      this.addChip({
+        id,
+        kind: "selection",
+        sourceLabel: `Selected text · ${payload.pageLabel || "PDF"} · ${paper.title || "this PDF"}`,
+        selectedText,
+        pageLabel: payload.pageLabel || "",
+        paper,
+      });
+      this.set({ draft: "", notice: null, lastSavedNote: null });
+    } finally {
+      this.set({ busyAddingContext: false });
+    }
+  }
+
+  /** Attach the items selected in the active Zotero library view. */
+  async addSelectedLibraryItems(): Promise<void> {
+    if (this.state.busyAddingContext) return;
+    this.set({ busyAddingContext: true, status: null });
+    try {
+      const snapshot = await getSelectedItemsSnapshot();
+      if (!snapshot.length) {
+        this.set({
+          status: "Select one or more regular items (not just PDF attachments) in the library first.",
+        });
+        return;
+      }
+      const existingKeys = new Set(
+        this.state.chips
+          .filter((chip) => chip.kind === "paper")
+          .map((chip) => chip.paper.itemKey),
+      );
+      let plannedCount = this.state.chips.length;
+      let added = 0;
+      let skipped = 0;
+      let limitHit = false;
+      for (const entry of snapshot) {
+        if (existingKeys.has(entry.itemKey)) {
+          skipped++;
+          continue;
+        }
+        if (plannedCount >= this.maxChips) {
+          limitHit = true;
+          break;
+        }
+        const lookup = await lookupByItemID(entry.itemID);
+        if (!lookup) {
+          skipped++;
+          continue;
+        }
+        existingKeys.add(entry.itemKey);
+        this.addChip({
+          id: uid("paper"),
+          kind: "paper",
+          sourceLabel: lookup.paper.title || "Untitled item",
+          paper: lookup.paper,
+        });
+        plannedCount++;
+        added++;
+      }
+      if (added === 0) {
+        this.set({
+          status: skipped
+            ? limitHit
+              ? `The context is full (limit ${this.maxChips}). Remove a chip to add more.`
+              : "Those items are already attached."
+            : "Nothing could be added from the current selection.",
+        });
+      } else if (limitHit) {
+        this.set({ status: `Added ${added}; limit is ${this.maxChips} context chips.` });
+      }
+    } finally {
+      this.set({ busyAddingContext: false });
+    }
+  }
+
+  async send(): Promise<void> {
+    if (this.state.isStreaming) return;
+    const question = this.state.draft.trim();
+    if (!question) {
+      this.set({ status: "Type a question first." });
+      return;
+    }
+
+    this.set({ status: null, notice: null, lastSavedNote: null });
+    let config: ProviderConfig;
+    let provider;
+    try {
+      const raw = await loadProviderConfig();
+      config = validateProviderConfig(raw);
+      provider = createProvider(config);
+    } catch (error) {
+      this.set({
+        status: friendlyError(error),
+        notice: "Open Settings to configure a provider, or choose Mock / demo to try the panel.",
+      });
+      return;
+    }
+
+    const userMessage: UiMessage = {
+      id: uid("user"),
+      role: "user",
+      content: question,
+      createdAt: Date.now(),
+      contextLabels: this.state.chips.map((_, index) => `S${index + 1}`),
+    };
+    const priorHistory = this.state.messages
+      .filter((message) => !message.error && !message.stopped)
+      .map((message) => ({ role: message.role, content: message.content }));
+    const prompt = buildAskMessages({
+      chips: this.state.chips,
+      history: priorHistory,
+      question,
+    });
+    const assistantID = uid("assistant");
+    const assistantMessage: UiMessage = {
+      id: assistantID,
+      role: "assistant",
+      content: "",
+      createdAt: Date.now(),
+    };
+    const controller = new AbortController();
+    this.abortController = controller;
+    this.set({
+      messages: [...this.state.messages, userMessage, assistantMessage],
+      draft: "",
+      isStreaming: true,
+      providerLabel: `Provider: ${PROVIDER_LABELS[config.provider]}`,
+      status: prompt.truncated
+        ? "Some context was shortened to fit the prompt budget."
+        : null,
+    });
+
+    let accumulated = "";
+    try {
+      for await (const event of provider.streamChat({
+        messages: prompt.messages,
+        signal: controller.signal,
+      })) {
+        if (event.type === "text") {
+          accumulated += event.delta;
+          this.updateMessage(assistantID, { content: accumulated });
+        } else if (event.type === "error") {
+          throw new Error(event.message);
+        }
+      }
+      if (!accumulated.trim()) {
+        this.updateMessage(assistantID, {
+          content: "The provider returned an empty response. Check the model and try again.",
+          error: true,
+        });
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        this.updateMessage(assistantID, {
+          content: accumulated
+            ? `${accumulated}\n\n_Stopped._`
+            : "_Stopped before the answer started._",
+          stopped: true,
+        });
+      } else {
+        const message = friendlyError(error, config.apiKey);
+        if (accumulated) {
+          this.updateMessage(assistantID, {
+            content: `${accumulated}\n\n**Error:** ${message}`,
+            error: true,
+          });
+        } else {
+          this.updateMessage(assistantID, { content: message, error: true });
+        }
+      }
+    } finally {
+      if (this.abortController === controller) {
+        this.abortController = null;
+      }
+      this.set({ isStreaming: false });
+    }
+  }
+
+  private updateMessage(id: string, patch: Partial<UiMessage>): void {
+    this.set({
+      messages: this.state.messages.map((message) =>
+        message.id === id ? { ...message, ...patch } : message,
+      ),
+    });
+  }
+
+  stop(): void {
+    this.abortController?.abort();
+  }
+
+  newChat(): void {
+    this.abortController?.abort();
+    this.set({
+      messages: [],
+      draft: "",
+      chips: [],
+      status: null,
+      notice: null,
+      lastSavedNote: null,
+      contextPreview: false,
+    });
+  }
+
+  async retryLast(): Promise<void> {
+    if (this.state.isStreaming) return;
+    const messages = [...this.state.messages];
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant" || !(last.error || last.stopped)) {
+      return;
+    }
+    const userIndex = messages.length - 2;
+    const user = messages[userIndex];
+    if (!user || user.role !== "user") return;
+    messages.splice(userIndex, 2);
+    this.set({ messages, draft: user.content });
+    await this.send();
+  }
+
+  async saveLastAnswer(): Promise<void> {
+    const messages = this.state.messages;
+    let assistantIndex = -1;
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const message = messages[index];
+      if (message.role === "assistant") {
+        if (!message.error && !message.stopped && message.content.trim()) {
+          assistantIndex = index;
+        }
+        break;
+      }
+    }
+    if (assistantIndex === -1) {
+      this.set({ status: "There is no completed answer to save yet." });
+      return;
+    }
+    let userContent = "";
+    for (let index = assistantIndex - 1; index >= 0; index--) {
+      if (messages[index].role === "user") {
+        userContent = messages[index].content;
+        break;
+      }
+    }
+    const firstPaperChip = this.state.chips.find((chip) => chip.paper.itemKey);
+    try {
+      const result = await saveAnswerAsNote({
+        question: userContent,
+        answer: messages[assistantIndex].content,
+        parentItemKey: firstPaperChip?.paper.itemKey,
+        providerLabel: this.state.providerLabel.replace(/^Provider:\s*/, ""),
+      });
+      this.set({
+        lastSavedNote: result.childOfTitle
+          ? `Saved as a child note of "${result.childOfTitle}".`
+          : "Saved as a standalone note in My Library.",
+        status: null,
+      });
+    } catch (error) {
+      this.set({ status: `Could not save note: ${friendlyError(error)}` });
+    }
+  }
+
+  /** Used after import of a paper from Discover or any future organizer flow. */
+  async addPaperByKey(itemKey: string): Promise<void> {
+    const lookup = await lookupByItemKey(itemKey);
+    if (!lookup) {
+      this.set({ status: "That item is no longer in the library." });
+      return;
+    }
+    this.addChip({
+      id: uid("paper"),
+      kind: "paper",
+      sourceLabel: lookup.paper.title || "Untitled item",
+      paper: lookup.paper,
+    });
+  }
+}
+
+export const panelStore = new PanelStore();

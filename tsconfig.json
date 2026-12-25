@@ -1,0 +1,10 @@
+{
+  "extends": "zotero-types/entries/sandbox/",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["zotero-types/entries/sandbox"]
+  },
+  "include": ["src", "typings"],
+  "exclude": ["build", "addon", "test", "node_modules"]
+}

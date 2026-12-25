@@ -1,0 +1,164 @@
+/* EIRA AI — preferences pane (loaded only inside the pane). */
+
+.zrcopilot-prefs {
+  max-width: 620px;
+  padding: 4px 2px 24px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fill-primary, currentColor);
+}
+
+.zrcopilot-prefs * {
+  box-sizing: border-box;
+}
+
+.zrc-prefs-head h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.zrc-prefs-head p {
+  margin: 0 0 16px;
+  color: var(--fill-secondary, #5b6470);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.zrc-prefs-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--material-border, rgba(15, 23, 42, 0.14));
+  border-radius: 10px;
+  background: var(--material-button, transparent);
+}
+
+.zrc-prefs-label {
+  margin-top: 10px;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.zrc-prefs-label:first-child {
+  margin-top: 0;
+}
+
+.zrc-prefs-input {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 1px solid var(--material-border-strong, rgba(15, 23, 42, 0.25));
+  border-radius: 6px;
+  background: var(--material-background, #ffffff);
+  color: var(--fill-primary, #1f2328);
+  font: inherit;
+  font-size: 13px;
+}
+
+.zrc-prefs-input:focus {
+  outline: 2px solid var(--accent-blue, #2563eb);
+  outline-offset: 0;
+  border-color: var(--accent-blue, #2563eb);
+}
+
+.zrc-prefs-input-small {
+  width: 140px;
+}
+
+.zrc-prefs-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zrc-prefs-key-row .zrc-prefs-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.zrc-prefs-help {
+  margin: 2px 0 0;
+  color: var(--fill-secondary, #5b6470);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.zrc-prefs-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.zrc-prefs-button {
+  min-height: 30px;
+  padding: 5px 12px;
+  border: 1px solid var(--material-border-strong, rgba(15, 23, 42, 0.25));
+  border-radius: 7px;
+  background: var(--material-button, #ffffff);
+  color: var(--fill-primary, #1f2328);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.zrc-prefs-button:hover:not(:disabled) {
+  border-color: var(--accent-blue, #2563eb);
+}
+
+.zrc-prefs-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.zrc-prefs-button-primary {
+  background: var(--accent-blue, #2563eb);
+  border-color: var(--accent-blue, #2563eb);
+  color: #ffffff;
+}
+
+.zrc-prefs-button-primary:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.zrc-prefs-status {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fill-secondary, #5b6470);
+  overflow-wrap: anywhere;
+}
+
+.zrc-prefs-status[data-kind="ok"] {
+  color: #067647;
+}
+
+.zrc-prefs-status[data-kind="error"] {
+  color: #b42318;
+}
+
+.zrc-prefs-status[data-kind="busy"] {
+  color: var(--fill-secondary, #5b6470);
+}
+
+.zrc-prefs-footnote {
+  margin: 14px 2px 0;
+  color: var(--fill-tertiary, #7a8491);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .zrc-prefs-status[data-kind="ok"] {
+    color: #75d6a4;
+  }
+  .zrc-prefs-status[data-kind="error"] {
+    color: #ff8a80;
+  }
+}
