@@ -252,6 +252,44 @@ class PanelStore {
     }
   }
 
+  /** Attach items supplied by Zotero's library or item-pane context menu. */
+  async addItemsToContext(items: any[]): Promise<void> {
+    if (this.state.busyAddingContext) return;
+    this.set({ busyAddingContext: true, status: null });
+    try {
+      const existingKeys = new Set(
+        this.state.chips
+          .filter((chip) => chip.kind === "paper")
+          .map((chip) => chip.paper.itemKey),
+      );
+      let added = 0;
+      for (const item of items ?? []) {
+        if (!item?.id || existingKeys.has(item.key)) continue;
+        if (this.state.chips.length >= this.maxChips) break;
+        const lookup = await lookupByItemID(Number(item.id));
+        if (!lookup) continue;
+        existingKeys.add(lookup.paper.itemKey);
+        this.addChip({
+          id: uid("paper"),
+          kind: "paper",
+          sourceLabel: lookup.paper.title || "Untitled item",
+          paper: lookup.paper,
+        });
+        added++;
+      }
+      if (!added) {
+        this.set({
+          status:
+            this.state.chips.length >= this.maxChips
+              ? `The context is full (limit ${this.maxChips}). Remove a chip to add more.`
+              : "No usable library item was found in that selection.",
+        });
+      }
+    } finally {
+      this.set({ busyAddingContext: false });
+    }
+  }
+
   async send(): Promise<void> {
     if (this.state.isStreaming) return;
     const question = this.state.draft.trim();

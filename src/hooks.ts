@@ -2,6 +2,7 @@ import { config } from "../package.json";
 import { registerReaderSelectionPopup } from "./zotero/selectionPopup";
 import { sidePane } from "./zotero/sidePane";
 import { registerPrefsPane } from "./zotero/prefsPane";
+import { registerMenus, unregisterMenus } from "./zotero/menus";
 
 function log(message: string, error?: unknown): void {
   const detail = error instanceof Error ? `: ${error.message}` : "";
@@ -28,6 +29,12 @@ async function onStartup(): Promise<void> {
     registerReaderSelectionPopup(sidePane);
   } catch (error) {
     log("Could not register reader selection popup", error);
+  }
+
+  try {
+    registerMenus();
+  } catch (error) {
+    log("Could not register EIRA context menus", error);
   }
 
   const windows = Zotero.getMainWindows() as any[];
@@ -60,6 +67,7 @@ async function onMainWindowUnload(win: any): Promise<void> {
 }
 
 async function onShutdown(): Promise<void> {
+  unregisterMenus();
   try {
     sidePane.removeAll();
   } catch (error) {
