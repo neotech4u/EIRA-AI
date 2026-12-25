@@ -3,4 +3,5 @@
 /* eslint-disable */
 // @ts-nocheck
 export type FluentMessageId =
-  | 'addon-name';
+  | 'addon-name'
+  | 'menu-ask-eira';
