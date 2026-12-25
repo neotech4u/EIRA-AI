@@ -27,10 +27,13 @@ async function findLogins(provider: ProviderId): Promise<nsILoginInfo[]> {
   await Services.logins.initializationPromise;
   const logins = (await Services.logins.searchLoginsAsync({
     origin: LOGIN_ORIGIN,
-    username: provider,
+    httpRealm: LOGIN_REALM,
   })) as nsILoginInfo[];
   return logins.filter(
-    (login) => login.origin === LOGIN_ORIGIN && login.username === provider,
+    (login) =>
+      login.origin === LOGIN_ORIGIN &&
+      login.httpRealm === LOGIN_REALM &&
+      login.username === provider,
   );
 }
 
