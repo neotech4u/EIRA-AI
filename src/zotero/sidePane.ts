@@ -75,10 +75,11 @@ export class SidePaneManager {
 
     const pane = doc.createXULElement("vbox") as any;
     pane.id = SIDE_PANE_ID;
-    pane.setAttribute("flex", "0 0 auto");
+    pane.setAttribute("flex", "0");
     pane.style.minWidth = `${MIN_WIDTH}px`;
     pane.style.minHeight = "0";
     pane.style.overflow = "hidden";
+    pane.style.height = "100%";
 
     const root = doc.createElementNS(
       "http://www.w3.org/1999/xhtml",
@@ -86,6 +87,13 @@ export class SidePaneManager {
     ) as HTMLElement;
     root.id = SIDE_ROOT_ID;
     root.className = "zrcopilot-root";
+    root.setAttribute("flex", "1");
+    root.style.display = "flex";
+    root.style.flexDirection = "column";
+    root.style.width = "100%";
+    root.style.height = "100%";
+    root.style.minHeight = "0";
+    root.style.overflow = "hidden";
     pane.appendChild(root);
 
     // Insert after the context pane so our dock is the right-most element.
