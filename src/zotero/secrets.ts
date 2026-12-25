@@ -16,7 +16,10 @@ function createLoginInfo(provider: ProviderId, apiKey: string): nsILoginInfo {
   const info = Cc["@mozilla.org/login-manager/loginInfo;1"].createInstance(
     Ci.nsILoginInfo,
   ) as nsILoginInfo;
-  info.init(LOGIN_ORIGIN, "", LOGIN_REALM, provider, apiKey, "", "");
+  // For an HTTP-realm login, formSubmitURL must be null. Passing an empty
+  // string makes Gecko treat it as a form-action origin and reject the login
+  // because both fields are set.
+  info.init(LOGIN_ORIGIN, null as any, LOGIN_REALM, provider, apiKey, "", "");
   return info;
 }
 
