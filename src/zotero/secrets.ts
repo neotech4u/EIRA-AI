@@ -57,8 +57,12 @@ export async function setApiKey(provider: ProviderId, apiKey: string): Promise<v
   await Services.logins.initializationPromise;
   const existing = await findLogins(provider);
   for (const login of existing) {
-    // nsILoginManager only exposes the synchronous removeLogin().
-    Services.logins.removeLogin(login);
+    const loginManager = Services.logins as any;
+    if (typeof loginManager.removeLoginAsync === "function") {
+      await loginManager.removeLoginAsync(login);
+    } else if (typeof loginManager.removeLogin === "function") {
+      loginManager.removeLogin(login);
+    }
   }
   const trimmed = apiKey.trim();
   if (trimmed) {
