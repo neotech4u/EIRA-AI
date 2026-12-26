@@ -25,13 +25,13 @@ function makeButton(
   doc: Document,
   text: string,
   className: string,
-  action: () => void,
+  action?: () => void,
   title?: string,
 ): HTMLButtonElement {
   const button = makeElement(doc, "button", className, text);
   button.type = "button";
   if (title) button.title = title;
-  button.addEventListener("click", action);
+  if (action) button.addEventListener("click", action);
   return button;
 }
 
@@ -133,7 +133,15 @@ export function mountSidePanel(
     ),
     makeElement(doc, "span", "zrcopilot-kbd-hint", "Enter to send · Shift+Enter for newline"),
   );
-  const inputRow = makeElement(doc, "div", "zrcopilot-input-row");
+  const inputRow = makeElement(doc, "form", "zrcopilot-input-row");
+  inputRow.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (panelStore.getSnapshot().isStreaming) {
+      panelStore.stop();
+    } else {
+      void panelStore.send();
+    }
+  });
   const textarea = makeElement(doc, "textarea", "zrcopilot-textarea");
   textarea.rows = 3;
   textarea.setAttribute("aria-label", "Question");
@@ -149,14 +157,8 @@ export function mountSidePanel(
     doc,
     "Send",
     "zrcopilot-button zrcopilot-button-primary zrcopilot-send",
-    () => {
-      if (panelStore.getSnapshot().isStreaming) {
-        panelStore.stop();
-      } else {
-        void panelStore.send();
-      }
-    },
   );
+  sendButton.type = "submit";
   inputRow.append(textarea, sendButton);
   composer.append(chips, toolRow, inputRow);
   askView.append(messages, empty, status, composer);
