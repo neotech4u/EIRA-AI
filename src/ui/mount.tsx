@@ -149,7 +149,13 @@ export function mountSidePanel(
     doc,
     "Send",
     "zrcopilot-button zrcopilot-button-primary zrcopilot-send",
-    () => void panelStore.send(),
+    () => {
+      if (panelStore.getSnapshot().isStreaming) {
+        panelStore.stop();
+      } else {
+        void panelStore.send();
+      }
+    },
   );
   inputRow.append(textarea, sendButton);
   composer.append(chips, toolRow, inputRow);
@@ -196,14 +202,17 @@ export function mountSidePanel(
       button.classList.toggle("zrcopilot-tab-active", selected);
     }
 
-    body.replaceChildren();
     if (state.activeTab !== "ask") {
       renderPlaceholder(state.activeTab);
-      body.append(placeholder);
+      if (body.firstElementChild !== placeholder) {
+        body.replaceChildren(placeholder);
+      }
       return;
     }
 
-    body.append(askView);
+    if (body.firstElementChild !== askView) {
+      body.replaceChildren(askView);
+    }
     empty.hidden = state.messages.length > 0 || state.chips.length > 0;
     messages.replaceChildren(
       ...state.messages.map((message) => renderPlainMessage(doc, message)),
@@ -255,9 +264,6 @@ export function mountSidePanel(
     textarea.disabled = state.isStreaming;
     sendButton.textContent = state.isStreaming ? "■ Stop" : "Send";
     sendButton.classList.toggle("zrcopilot-button-danger", state.isStreaming);
-    sendButton.onclick = state.isStreaming
-      ? () => panelStore.stop()
-      : () => void panelStore.send();
     sendButton.disabled = !state.isStreaming && !state.draft.trim();
     if (state.isStreaming) textarea.disabled = false;
   };
