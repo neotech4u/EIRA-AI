@@ -2,6 +2,8 @@ import { config } from "../../package.json";
 import { PREF_PANE_ID } from "../constants";
 import { renderMarkdown } from "../core/markdown";
 import { buildAskMessages } from "../core/prompt";
+import { discoveryService } from "../services/discoveryService";
+import { organizerService } from "../services/organizerService";
 import { panelStore, type PanelState, type PanelTab } from "./store";
 
 interface Mount {
@@ -65,6 +67,18 @@ function makeButton(
   return button;
 }
 
+function openExternalUrl(url: string): void {
+  if (!/^https?:\/\//i.test(url)) return;
+  try {
+    if (typeof Zotero.launchURL === "function") {
+      Zotero.launchURL(url);
+      return;
+    }
+  } catch {
+    // Ignore launch failures.
+  }
+}
+
 function cloneSafeNode(doc: Document, node: Node): Node | null {
   if (node.nodeType === 3 /* Node.TEXT_NODE */) {
     return doc.createTextNode(node.textContent ?? "");
@@ -89,6 +103,10 @@ function cloneSafeNode(doc: Document, node: Node): Node | null {
       target.setAttribute("href", href);
       target.setAttribute("target", "_blank");
       target.setAttribute("rel", "noopener noreferrer");
+      target.addEventListener("click", (event) => {
+        event.preventDefault();
+        openExternalUrl(href);
+      });
     }
   }
   for (const child of Array.from(source.childNodes)) {
@@ -187,9 +205,8 @@ function updateMessageRow(
 }
 
 /**
- * Mount a native XHTML UI into Zotero's XUL window. React's root renderer does
- * not reliably hydrate in every Zotero 11 chrome window, so this keeps the dock
- * independent of React while supporting the full Ask panel store behavior.
+ * Mount a native XHTML UI into Zotero's XUL window with all three workspaces:
+ * Ask, Organize, and Discover.
  */
 export function mountSidePanel(
   container: Element,
@@ -199,17 +216,34 @@ export function mountSidePanel(
   const panel = makeElement(doc, "div", "zrcopilot-panel");
   panel.setAttribute("data-testid", "zrcopilot-panel");
 
+  // ── Header with animated EIRA AI companion ───────────────────────────────
   const header = makeElement(doc, "div", "zrcopilot-header");
   const brand = makeElement(doc, "div", "zrcopilot-brand");
-  const companion = makeElement(doc, "div", "zrcopilot-companion");
+
+  const companion = makeElement(
+    doc,
+    "div",
+    "zrcopilot-companion zrcopilot-companion-idle",
+  );
+  companion.setAttribute("role", "img");
+  companion.setAttribute("aria-label", "EIRA AI companion");
+
+  const companionGlow = makeElement(doc, "span", "zrcopilot-companion-glow");
+  const companionBot = makeElement(doc, "span", "zrcopilot-companion-bot");
   const companionImg = makeElement(doc, "img", "zrcopilot-companion-image");
-  companionImg.src = `chrome://${config.addonRef}/content/icons/favicon@0.5x.png`;
-  companionImg.alt = "EIRA AI companion";
-  companion.append(companionImg);
-  brand.append(
-    companion,
+  companionImg.src = `chrome://${config.addonRef}/content/icons/favicon.png`;
+  companionImg.alt = "";
+  companionImg.width = 28;
+  companionImg.height = 28;
+  companionBot.append(companionImg);
+  const companionOrbit = makeElement(doc, "span", "zrcopilot-companion-orbit");
+  companion.append(companionGlow, companionBot, companionOrbit);
+
+  const brandText = makeElement(doc, "div", "zrcopilot-brand-text");
+  brandText.append(
     makeElement(doc, "span", "zrcopilot-brand-name", "EIRA AI"),
   );
+  brand.append(companion, brandText);
 
   const actions = makeElement(doc, "div", "zrcopilot-header-actions");
   actions.append(
@@ -232,9 +266,25 @@ export function mountSidePanel(
   );
   header.append(brand, actions);
 
+  // ── Tabs ─────────────────────────────────────────────────────────────────
   const tabs = makeElement(doc, "div", "zrcopilot-tabs");
   const tabButtons = new Map<PanelTab, HTMLButtonElement>();
   const body = makeElement(doc, "div", "zrcopilot-panel-body");
+
+  (["ask", "organize", "discover"] as PanelTab[]).forEach((tab) => {
+    const label = tab[0].toUpperCase() + tab.slice(1);
+    const button = makeButton(doc, label, "zrcopilot-tab", () => {
+      panelStore.setActiveTab(tab);
+      if (tab === "organize") {
+        void organizerService.refreshCollections();
+      }
+    });
+    button.setAttribute("role", "tab");
+    tabButtons.set(tab, button);
+    tabs.append(button);
+  });
+
+  // ── ASK VIEW ─────────────────────────────────────────────────────────────
   const askView = makeElement(doc, "div", "zrcopilot-ask");
   const messages = makeElement(doc, "div", "zrcopilot-messages");
   const empty = makeElement(doc, "div", "zrcopilot-empty");
@@ -257,14 +307,12 @@ export function mountSidePanel(
   const status = makeElement(doc, "div", "zrcopilot-status-area");
   const chips = makeElement(doc, "div", "zrcopilot-chips");
   const preview = makeElement(doc, "div", "zrcopilot-preview");
-  const previewTitle = makeElement(
-    doc,
-    "div",
-    "zrcopilot-preview-title",
-    "What will be sent",
+  preview.append(
+    makeElement(doc, "div", "zrcopilot-preview-title", "What will be sent"),
   );
   const previewPre = makeElement(doc, "pre");
-  preview.append(previewTitle, previewPre);
+  preview.append(previewPre);
+
   const composer = makeElement(doc, "div", "zrcopilot-composer");
   const toolRow = makeElement(doc, "div", "zrcopilot-composer-tools");
   const addItemsButton = makeButton(
@@ -317,8 +365,6 @@ export function mountSidePanel(
     "zrcopilot-button zrcopilot-button-primary zrcopilot-send",
   );
   sendButton.type = "submit";
-  // In Zotero 11 XUL windows, focus/blur during mousedown can occasionally swallow
-  // a submit button click event; handle mousedown when enabled with a debounce.
   sendButton.addEventListener("mousedown", (event) => {
     if (event.button === 0 && !sendButton.disabled) {
       event.preventDefault();
@@ -367,58 +413,611 @@ export function mountSidePanel(
   composer.append(chips, preview, toolRow, inputRow, footer);
   askView.append(messages, empty, status, composer);
 
-  const placeholder = makeElement(doc, "div", "zrcopilot-placeholder");
-  let renderedPlaceholderTab: PanelTab | null = null;
-  const renderPlaceholder = (tab: PanelTab) => {
-    if (renderedPlaceholderTab === tab) return;
-    renderedPlaceholderTab = tab;
-    placeholder.replaceChildren();
-    const content =
-      tab === "organize"
-        ? [
-            "▤",
-            "Organize your library",
-            "The review queue for collection and reusable-tag suggestions is planned for a future EIRA update.",
-          ]
-        : [
-            "⌕",
-            "Discover literature",
-            "Search and import scholarly papers is planned for a future EIRA update.",
-          ];
-    placeholder.append(
-      makeElement(doc, "div", "zrcopilot-placeholder-mark", content[0]),
-      makeElement(doc, "h2", "", content[1]),
-      makeElement(doc, "p", "", content[2]),
-    );
-  };
+  // ── ORGANIZE VIEW ────────────────────────────────────────────────────────
+  const organizeView = makeElement(doc, "div", "zrcopilot-feature-view");
+  const orgControls = makeElement(doc, "div", "zrcopilot-feature-controls");
+  const orgBtnRow = makeElement(doc, "div", "zrcopilot-action-row");
+  const orgScanBtn = makeButton(
+    doc,
+    "Scan unfiled PDFs",
+    "zrcopilot-button zrcopilot-button-primary",
+    () => void organizerService.scanUnfiledPdfs(),
+    "Find unfiled regular items with PDF attachments and propose folders + tags",
+  );
+  const orgSelectedBtn = makeButton(
+    doc,
+    "Organize selected",
+    "zrcopilot-button",
+    () => void organizerService.organizeSelectedItems(),
+    "Classify the items currently selected in your library",
+  );
+  const orgCancelBtn = makeButton(
+    doc,
+    "Stop",
+    "zrcopilot-button zrcopilot-button-danger",
+    () => organizerService.cancel(),
+  );
+  orgBtnRow.append(orgScanBtn, orgSelectedBtn, orgCancelBtn);
 
-  (["ask", "organize", "discover"] as PanelTab[]).forEach((tab) => {
-    const label = tab[0].toUpperCase() + tab.slice(1);
-    const button = makeButton(doc, label, "zrcopilot-tab", () =>
-      panelStore.setActiveTab(tab),
-    );
-    button.setAttribute("role", "tab");
-    tabButtons.set(tab, button);
-    tabs.append(button);
+  const orgModeRow = makeElement(doc, "div", "zrcopilot-mode-row");
+  orgModeRow.append(makeElement(doc, "span", "zrcopilot-muted-label", "Mode:"));
+  const orgModeSuggest = makeButton(
+    doc,
+    "Suggest only",
+    "zrcopilot-pill",
+    () => organizerService.setMode("suggest"),
+  );
+  const orgModeAuto = makeButton(
+    doc,
+    "Auto-file high confidence",
+    "zrcopilot-pill",
+    () => organizerService.setMode("auto"),
+  );
+  orgModeRow.append(orgModeSuggest, orgModeAuto);
+  orgControls.append(orgBtnRow, orgModeRow);
+
+  const orgBanners = makeElement(doc, "div", "zrcopilot-status-area");
+  const orgScroll = makeElement(doc, "div", "zrcopilot-feature-scroll");
+  const orgQueueEl = makeElement(doc, "div", "zrcopilot-card-list");
+  const orgHistoryEl = makeElement(doc, "div", "zrcopilot-history-section");
+  orgScroll.append(orgQueueEl, orgHistoryEl);
+  organizeView.append(orgControls, orgBanners, orgScroll);
+
+  // ── DISCOVER VIEW ────────────────────────────────────────────────────────
+  const discoverView = makeElement(doc, "div", "zrcopilot-feature-view");
+  const discControls = makeElement(doc, "div", "zrcopilot-feature-controls");
+  const discForm = makeElement(doc, "form", "zrcopilot-search-row");
+  const discInput = makeElement(doc, "input", "zrcopilot-search-input");
+  discInput.type = "search";
+  discInput.placeholder = "Search topic, keywords, or research question…";
+  discInput.setAttribute("aria-label", "Literature search query");
+  discInput.addEventListener("input", () =>
+    discoveryService.setQuery(discInput.value),
+  );
+  const discSearchBtn = makeButton(
+    doc,
+    "Search",
+    "zrcopilot-button zrcopilot-button-primary",
+  );
+  discSearchBtn.type = "submit";
+  discForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (discoveryService.getSnapshot().busy) {
+      discoveryService.cancel();
+    } else {
+      void discoveryService.search();
+    }
   });
+  discSearchBtn.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (discoveryService.getSnapshot().busy) {
+      discoveryService.cancel();
+    } else {
+      void discoveryService.search();
+    }
+  });
+  discForm.append(discInput, discSearchBtn);
+
+  const discOptionsRow = makeElement(doc, "label", "zrcopilot-checkbox-row");
+  const discAiToggle = makeElement(doc, "input");
+  discAiToggle.type = "checkbox";
+  discAiToggle.checked = discoveryService.getSnapshot().useAiAssist;
+  discAiToggle.addEventListener("change", () =>
+    discoveryService.setUseAiAssist(discAiToggle.checked),
+  );
+  discOptionsRow.append(
+    discAiToggle,
+    doc.createTextNode("Use AI to expand queries & explain relevance"),
+  );
+  discControls.append(discForm, discOptionsRow);
+
+  const discBanners = makeElement(doc, "div", "zrcopilot-status-area");
+  const discScroll = makeElement(doc, "div", "zrcopilot-feature-scroll");
+  const discResultsEl = makeElement(doc, "div", "zrcopilot-card-list");
+  discScroll.append(discResultsEl);
+  discoverView.append(discControls, discBanners, discScroll);
 
   panel.append(header, tabs, body);
   container.replaceChildren(panel);
 
   const messageRows = new Map<string, MessageRow>();
 
+  // ── RENDER HELPERS ───────────────────────────────────────────────────────
+  const renderCompanion = (
+    askState: PanelState,
+    orgBusy: boolean,
+    discBusy: boolean,
+    orgError: string | null,
+    discError: string | null,
+  ) => {
+    const busy = askState.isStreaming || orgBusy || discBusy;
+    const lastAssistant = [...askState.messages]
+      .reverse()
+      .find((m) => m.role === "assistant");
+    const hasError =
+      !busy && Boolean(lastAssistant?.error || orgError || discError);
+    const mood = busy ? "thinking" : hasError ? "error" : "idle";
+    const nextClass = `zrcopilot-companion zrcopilot-companion-${mood}`;
+    if (companion.className !== nextClass) {
+      companion.className = nextClass;
+    }
+    const label =
+      mood === "thinking"
+        ? "EIRA AI is working"
+        : mood === "error"
+          ? "EIRA AI needs attention"
+          : "EIRA AI companion";
+    companion.setAttribute("aria-label", label);
+    companion.title = label;
+  };
+
+  const renderOrganize = () => {
+    const state = organizerService.getSnapshot();
+    orgScanBtn.disabled = state.busy;
+    orgSelectedBtn.disabled = state.busy;
+    orgCancelBtn.hidden = !state.busy;
+    orgModeSuggest.classList.toggle(
+      "zrcopilot-pill-active",
+      state.mode === "suggest",
+    );
+    orgModeAuto.classList.toggle(
+      "zrcopilot-pill-active",
+      state.mode === "auto",
+    );
+
+    orgBanners.replaceChildren();
+    if (state.error) {
+      orgBanners.append(
+        makeElement(
+          doc,
+          "div",
+          "zrcopilot-banner zrcopilot-banner-warning",
+          state.error,
+        ),
+      );
+    }
+    if (state.status || state.progress) {
+      const text = state.progress
+        ? `${state.status ?? "Working…"} (${state.progress})`
+        : state.status!;
+      orgBanners.append(
+        makeElement(doc, "div", "zrcopilot-banner zrcopilot-banner-info", text),
+      );
+    }
+
+    orgQueueEl.replaceChildren();
+    if (!state.queue.length) {
+      const emptyCard = makeElement(doc, "div", "zrcopilot-empty-inline");
+      emptyCard.append(
+        makeElement(doc, "strong", "", "Ready to organize"),
+        makeElement(
+          doc,
+          "p",
+          "",
+          "Click \"Scan unfiled PDFs\" to find unfiled papers with PDFs, or select items in Zotero and click \"Organize selected\". Nothing changes without your approval in Suggest mode.",
+        ),
+      );
+      orgQueueEl.append(emptyCard);
+    } else {
+      for (const item of state.queue) {
+        const card = makeElement(doc, "div", "zrcopilot-card");
+        const titleRow = makeElement(doc, "div", "zrcopilot-card-head");
+        titleRow.append(
+          makeElement(
+            doc,
+            "div",
+            "zrcopilot-card-title",
+            item.paper.title || "Untitled item",
+          ),
+        );
+        if (item.hasPdf) {
+          titleRow.append(
+            makeElement(doc, "span", "zrcopilot-badge zrcopilot-badge-accent", "PDF"),
+          );
+        }
+        card.append(titleRow);
+
+        const metaParts = [
+          item.paper.creators.slice(0, 2).join(", "),
+          item.paper.year,
+        ].filter(Boolean);
+        if (metaParts.length) {
+          card.append(
+            makeElement(doc, "div", "zrcopilot-card-meta", metaParts.join(" · ")),
+          );
+        }
+
+        if (item.status === "classifying" || item.status === "pending") {
+          card.append(
+            makeElement(
+              doc,
+              "div",
+              "zrcopilot-card-note",
+              item.status === "classifying" ? "Analyzing paper…" : "Queued…",
+            ),
+          );
+        } else if (item.status === "error") {
+          card.append(
+            makeElement(
+              doc,
+              "div",
+              "zrcopilot-banner zrcopilot-banner-warning zrcopilot-inline-banner",
+              item.error || "Classification failed.",
+            ),
+          );
+          const dismissRow = makeElement(doc, "div", "zrcopilot-card-actions");
+          dismissRow.append(
+            makeButton(doc, "Dismiss", "zrcopilot-link-button", () =>
+              organizerService.dismissItem(item.id),
+            ),
+          );
+          card.append(dismissRow);
+        } else if (item.result) {
+          const res = item.result;
+          if (res.collection) {
+            card.append(
+              makeElement(
+                doc,
+                "div",
+                "zrcopilot-card-note",
+                `Suggested: ${res.collection.path} (${Math.round(res.collection.confidence * 100)}%) — ${res.collection.reason || "Best match"}`,
+              ),
+            );
+          } else {
+            card.append(
+              makeElement(
+                doc,
+                "div",
+                "zrcopilot-card-note",
+                "No existing collection matched with high confidence.",
+              ),
+            );
+          }
+          if (res.alternative) {
+            card.append(
+              makeElement(
+                doc,
+                "div",
+                "zrcopilot-card-meta",
+                `Alternative: ${res.alternative.path} (${Math.round(res.alternative.confidence * 100)}%)`,
+              ),
+            );
+          }
+          if (res.warnings.length) {
+            card.append(
+              makeElement(
+                doc,
+                "div",
+                "zrcopilot-card-meta",
+                res.warnings.join(" "),
+              ),
+            );
+          }
+
+          if (state.collections.length) {
+            const selectRow = makeElement(doc, "div", "zrcopilot-select-row");
+            selectRow.append(
+              makeElement(doc, "span", "zrcopilot-muted-label", "Folder:"),
+            );
+            const select = makeElement(doc, "select", "zrcopilot-select");
+            const noneOpt = makeElement(doc, "option", "", "(tags only)");
+            noneOpt.value = "";
+            select.append(noneOpt);
+            for (const col of state.collections) {
+              const opt = makeElement(doc, "option", "", col.path);
+              opt.value = col.path;
+              select.append(opt);
+            }
+            select.value = item.selectedPath;
+            select.addEventListener("change", () =>
+              organizerService.setSelectedPath(item.id, select.value),
+            );
+            selectRow.append(select);
+            card.append(selectRow);
+          }
+
+          if (res.tags.length) {
+            const tagRow = makeElement(doc, "div", "zrcopilot-tag-row");
+            for (const tag of res.tags) {
+              tagRow.append(makeElement(doc, "span", "zrcopilot-tag", tag));
+            }
+            card.append(tagRow);
+          }
+
+          if (res.suggestedNewCollection) {
+            const newCol = res.suggestedNewCollection;
+            const full = newCol.parentPath
+              ? `${newCol.parentPath} / ${newCol.name}`
+              : newCol.name;
+            card.append(
+              makeElement(
+                doc,
+                "div",
+                "zrcopilot-card-meta",
+                `New folder idea: "${full}" — ${newCol.reason}`,
+              ),
+            );
+          }
+
+          const actionRow = makeElement(doc, "div", "zrcopilot-card-actions");
+          const applying = item.status === "applying";
+          const acceptBtn = makeButton(
+            doc,
+            applying ? "Applying…" : "Accept",
+            "zrcopilot-button zrcopilot-button-primary zrcopilot-button-sm",
+            () => void organizerService.applyItem(item.id, { createNew: false }),
+          );
+          acceptBtn.disabled = applying;
+          actionRow.append(acceptBtn);
+
+          if (res.suggestedNewCollection) {
+            const createBtn = makeButton(
+              doc,
+              "Create & Accept",
+              "zrcopilot-button zrcopilot-button-sm",
+              () => void organizerService.applyItem(item.id, { createNew: true }),
+            );
+            createBtn.disabled = applying;
+            actionRow.append(createBtn);
+          }
+          const dismissBtn = makeButton(
+            doc,
+            "Dismiss",
+            "zrcopilot-link-button",
+            () => organizerService.dismissItem(item.id),
+          );
+          dismissBtn.disabled = applying;
+          actionRow.append(dismissBtn);
+          card.append(actionRow);
+        }
+
+        orgQueueEl.append(card);
+      }
+    }
+
+    orgHistoryEl.replaceChildren();
+    if (state.history.length) {
+      orgHistoryEl.append(
+        makeElement(doc, "div", "zrcopilot-section-title", "Recent changes"),
+      );
+      for (const rec of state.history.slice(0, 8)) {
+        const row = makeElement(doc, "div", "zrcopilot-history-row");
+        const detail = [
+          rec.collectionPath ? `→ ${rec.collectionPath}` : "",
+          rec.addedTags.length ? `+${rec.addedTags.join(", ")}` : "",
+          rec.autoApplied ? "(auto)" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const textBox = makeElement(doc, "div", "zrcopilot-history-text");
+        textBox.append(
+          makeElement(doc, "div", "zrcopilot-history-title", rec.title),
+          makeElement(
+            doc,
+            "div",
+            "zrcopilot-card-meta",
+            rec.undone ? "Undone" : detail || "No changes",
+          ),
+        );
+        row.append(textBox);
+        if (!rec.undone) {
+          row.append(
+            makeButton(doc, "Undo", "zrcopilot-link-button", () =>
+              void organizerService.undoAction(rec.id),
+            ),
+          );
+        }
+        orgHistoryEl.append(row);
+      }
+    }
+  };
+
+  const renderDiscover = () => {
+    const state = discoveryService.getSnapshot();
+    if (discInput.value !== state.query) {
+      discInput.value = state.query;
+    }
+    discAiToggle.checked = state.useAiAssist;
+    discSearchBtn.textContent = state.busy ? "Stop" : "Search";
+    discSearchBtn.classList.toggle("zrcopilot-button-danger", state.busy);
+
+    discBanners.replaceChildren();
+    if (state.error) {
+      discBanners.append(
+        makeElement(
+          doc,
+          "div",
+          "zrcopilot-banner zrcopilot-banner-warning",
+          state.error,
+        ),
+      );
+    }
+    if (state.status) {
+      discBanners.append(
+        makeElement(
+          doc,
+          "div",
+          "zrcopilot-banner zrcopilot-banner-info",
+          state.status,
+        ),
+      );
+    }
+    if (state.expandedQueries.length > 1) {
+      discBanners.append(
+        makeElement(
+          doc,
+          "div",
+          "zrcopilot-card-meta zrcopilot-query-note",
+          `Queries: ${state.expandedQueries.join(" · ")}`,
+        ),
+      );
+    }
+    if (state.sourceErrors.length) {
+      discBanners.append(
+        makeElement(
+          doc,
+          "div",
+          "zrcopilot-banner zrcopilot-banner-warning",
+          `Some sources failed: ${state.sourceErrors.slice(0, 2).join(" ")}`,
+        ),
+      );
+    }
+
+    discResultsEl.replaceChildren();
+    if (!state.results.length && !state.busy) {
+      const emptyCard = makeElement(doc, "div", "zrcopilot-empty-inline");
+      emptyCard.append(
+        makeElement(doc, "strong", "", "Search open scholarly databases"),
+        makeElement(
+          doc,
+          "p",
+          "",
+          "Results come directly from OpenAlex, Crossref, and arXiv — never invented by AI. Legal open-access PDFs are attached automatically when available.",
+        ),
+      );
+      discResultsEl.append(emptyCard);
+      return;
+    }
+
+    for (const paper of state.results) {
+      const card = makeElement(doc, "div", "zrcopilot-card");
+      card.append(makeElement(doc, "div", "zrcopilot-card-title", paper.title));
+
+      const metaParts = [
+        paper.creators.slice(0, 3).join(", ") +
+          (paper.creators.length > 3 ? " et al." : ""),
+        paper.year,
+        paper.venue,
+        paper.citationCount !== null ? `${paper.citationCount} cit.` : "",
+      ].filter(Boolean);
+      if (metaParts.length) {
+        card.append(
+          makeElement(doc, "div", "zrcopilot-card-meta", metaParts.join(" · ")),
+        );
+      }
+
+      const badges = makeElement(doc, "div", "zrcopilot-tag-row");
+      badges.append(
+        makeElement(doc, "span", "zrcopilot-badge", paper.source),
+      );
+      if (paper.oaPdfUrl) {
+        badges.append(
+          makeElement(
+            doc,
+            "span",
+            "zrcopilot-badge zrcopilot-badge-success",
+            "OA PDF",
+          ),
+        );
+      }
+      if (paper.inLibrary) {
+        badges.append(
+          makeElement(
+            doc,
+            "span",
+            "zrcopilot-badge zrcopilot-badge-accent",
+            "In library",
+          ),
+        );
+      }
+      card.append(badges);
+
+      if (paper.whyRelevant) {
+        card.append(
+          makeElement(
+            doc,
+            "div",
+            "zrcopilot-card-note",
+            `Why relevant: ${paper.whyRelevant}`,
+          ),
+        );
+      } else if (paper.abstract) {
+        card.append(
+          makeElement(
+            doc,
+            "div",
+            "zrcopilot-card-abstract",
+            paper.abstract.slice(0, 220) +
+              (paper.abstract.length > 220 ? "…" : ""),
+          ),
+        );
+      }
+
+      const actionRow = makeElement(doc, "div", "zrcopilot-card-actions");
+      const importing = state.importingIds.includes(paper.id);
+      if (paper.inLibrary) {
+        const key = paper.importedItemKey ?? paper.libraryItemKey;
+        if (key) {
+          actionRow.append(
+            makeButton(
+              doc,
+              "Ask AI",
+              "zrcopilot-button zrcopilot-button-sm",
+              () => void panelStore.addPaperByKey(key),
+            ),
+          );
+        }
+      } else {
+        const addBtn = makeButton(
+          doc,
+          importing
+            ? "Adding…"
+            : paper.oaPdfUrl
+              ? "Add + OA PDF"
+              : "Add metadata",
+          "zrcopilot-button zrcopilot-button-primary zrcopilot-button-sm",
+          () => void discoveryService.importPaper(paper.id, true),
+        );
+        addBtn.disabled = importing;
+        actionRow.append(addBtn);
+      }
+
+      const externalUrl =
+        paper.doi ? `https://doi.org/${paper.doi}` : paper.url;
+      if (externalUrl && /^https?:\/\//i.test(externalUrl)) {
+        actionRow.append(
+          makeButton(doc, "Open ↗", "zrcopilot-link-button", () =>
+            openExternalUrl(externalUrl),
+          ),
+        );
+      }
+
+      card.append(actionRow);
+      discResultsEl.append(card);
+    }
+  };
+
   const render = () => {
     const state = panelStore.getSnapshot();
+    const orgState = organizerService.getSnapshot();
+    const discState = discoveryService.getSnapshot();
+
+    renderCompanion(
+      state,
+      orgState.busy,
+      discState.busy,
+      orgState.error,
+      discState.error,
+    );
+
     for (const [tab, button] of tabButtons) {
       const selected = state.activeTab === tab;
       button.setAttribute("aria-selected", String(selected));
       button.classList.toggle("zrcopilot-tab-active", selected);
     }
 
-    if (state.activeTab !== "ask") {
-      renderPlaceholder(state.activeTab);
-      if (body.firstElementChild !== placeholder) {
-        body.replaceChildren(placeholder);
+    if (state.activeTab === "organize") {
+      renderOrganize();
+      if (body.firstElementChild !== organizeView) {
+        body.replaceChildren(organizeView);
+      }
+      return;
+    }
+
+    if (state.activeTab === "discover") {
+      renderDiscover();
+      if (body.firstElementChild !== discoverView) {
+        body.replaceChildren(discoverView);
       }
       return;
     }
@@ -453,13 +1052,14 @@ export function mountSidePanel(
       [state.lastSavedNote, "success"],
     ] as const) {
       if (text) {
-        const banner = makeElement(
-          doc,
-          "div",
-          `zrcopilot-banner zrcopilot-banner-${kind}`,
-          text,
+        status.append(
+          makeElement(
+            doc,
+            "div",
+            `zrcopilot-banner zrcopilot-banner-${kind}`,
+            text,
+          ),
         );
-        status.append(banner);
       }
     }
 
@@ -539,7 +1139,14 @@ export function mountSidePanel(
   };
 
   render();
-  const unsubscribe = panelStore.subscribe(render);
+  const unsubPanel = panelStore.subscribe(render);
+  const unsubOrg = organizerService.subscribe(render);
+  const unsubDisc = discoveryService.subscribe(render);
+  const unsubscribe = () => {
+    unsubPanel();
+    unsubOrg();
+    unsubDisc();
+  };
   mounts.set(container, {
     unsubscribe,
     dispose: () => container.replaceChildren(),

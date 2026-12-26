@@ -1,3 +1,4 @@
+import { scheduleTimeout } from "../utils/timers";
 import type { JsonSchema } from "./json";
 import {
   ProviderError,
@@ -67,7 +68,10 @@ export class MockProvider implements AIProvider {
       if (request.signal?.aborted) {
         throw new ProviderError("Request cancelled.", { code: "aborted" });
       }
-      await new Promise((resolve) => setTimeout(resolve, 12));
+      await new Promise<void>((resolve) => {
+        const handle = scheduleTimeout(resolve, 12);
+        if (handle === null) resolve();
+      });
       yield { type: "text", delta: chunk };
     }
     yield { type: "done", finishReason: "stop" };

@@ -17,7 +17,7 @@ import {
   saveProviderPrefs,
 } from "./zotero/providerConfig";
 import { getApiKey, hasApiKey, setApiKey } from "./zotero/secrets";
-import { getPref } from "./utils/prefs";
+import { getPref, setPref } from "./utils/prefs";
 
 const TEST_TIMEOUT_MS = 20000;
 
@@ -91,6 +91,27 @@ function initPane(win: Window, doc: Document): void {
     PREF_UI_IDS.test,
   ) as HTMLButtonElement | null;
   const statusEl = doc.getElementById(PREF_UI_IDS.status);
+  const organizeModeSelect = doc.getElementById(
+    PREF_UI_IDS.organizeMode,
+  ) as HTMLSelectElement | null;
+  const organizeThresholdInput = doc.getElementById(
+    PREF_UI_IDS.organizeThreshold,
+  ) as HTMLInputElement | null;
+  const organizeMaxTagsInput = doc.getElementById(
+    PREF_UI_IDS.organizeMaxTags,
+  ) as HTMLInputElement | null;
+  const discoverEmailInput = doc.getElementById(
+    PREF_UI_IDS.discoverEmail,
+  ) as HTMLInputElement | null;
+  const discoverOpenAlexInput = doc.getElementById(
+    PREF_UI_IDS.discoverOpenAlex,
+  ) as HTMLInputElement | null;
+  const discoverCrossrefInput = doc.getElementById(
+    PREF_UI_IDS.discoverCrossref,
+  ) as HTMLInputElement | null;
+  const discoverArxivInput = doc.getElementById(
+    PREF_UI_IDS.discoverArxiv,
+  ) as HTMLInputElement | null;
 
   if (
     !providerSelect ||
@@ -183,6 +204,36 @@ function initPane(win: Window, doc: Document): void {
     const maxTokens = Number(getPref("maxOutputTokens") || 1024);
     maxTokensInput.value = String(Number.isFinite(maxTokens) ? maxTokens : 1024);
     keyInput.value = "";
+    if (organizeModeSelect) {
+      organizeModeSelect.value =
+        String(getPref("organizeMode") || "suggest") === "auto"
+          ? "auto"
+          : "suggest";
+    }
+    if (organizeThresholdInput) {
+      const threshold = Number(getPref("organizeThreshold") || 80);
+      organizeThresholdInput.value = String(
+        Number.isFinite(threshold) ? threshold : 80,
+      );
+    }
+    if (organizeMaxTagsInput) {
+      const maxTags = Number(getPref("organizeMaxTags") || 3);
+      organizeMaxTagsInput.value = String(
+        Number.isFinite(maxTags) ? maxTags : 3,
+      );
+    }
+    if (discoverEmailInput) {
+      discoverEmailInput.value = String(getPref("discoverEmail") || "");
+    }
+    if (discoverOpenAlexInput) {
+      discoverOpenAlexInput.checked = getPref("discoverUseOpenAlex") !== false;
+    }
+    if (discoverCrossrefInput) {
+      discoverCrossrefInput.checked = getPref("discoverUseCrossref") !== false;
+    }
+    if (discoverArxivInput) {
+      discoverArxivInput.checked = getPref("discoverUseArxiv") !== false;
+    }
     applyProviderHints();
     void refreshKeyHelp();
   };
@@ -199,6 +250,38 @@ function initPane(win: Window, doc: Document): void {
     const form = readForm();
     const model = form.provider === "mock" ? form.model || "mock-model" : form.model;
     saveProviderPrefs({ ...form, model });
+    if (organizeModeSelect) {
+      setPref(
+        "organizeMode",
+        organizeModeSelect.value === "auto" ? "auto" : "suggest",
+      );
+    }
+    if (organizeThresholdInput) {
+      const raw = Number(organizeThresholdInput.value || 80);
+      setPref(
+        "organizeThreshold",
+        Math.max(50, Math.min(99, Math.round(Number.isFinite(raw) ? raw : 80))),
+      );
+    }
+    if (organizeMaxTagsInput) {
+      const raw = Number(organizeMaxTagsInput.value || 3);
+      setPref(
+        "organizeMaxTags",
+        Math.max(1, Math.min(6, Math.round(Number.isFinite(raw) ? raw : 3))),
+      );
+    }
+    if (discoverEmailInput) {
+      setPref("discoverEmail", discoverEmailInput.value.trim());
+    }
+    if (discoverOpenAlexInput) {
+      setPref("discoverUseOpenAlex", Boolean(discoverOpenAlexInput.checked));
+    }
+    if (discoverCrossrefInput) {
+      setPref("discoverUseCrossref", Boolean(discoverCrossrefInput.checked));
+    }
+    if (discoverArxivInput) {
+      setPref("discoverUseArxiv", Boolean(discoverArxivInput.checked));
+    }
     const apiKey = keyInput.value.trim();
     if (form.provider !== "mock" && apiKey) {
       await setApiKey(form.provider, apiKey);

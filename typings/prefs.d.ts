@@ -13,6 +13,13 @@ declare namespace _ZoteroTypes {
       "maxOutputTokens": number;
       "panelCollapsed": boolean;
       "panelWidth": number;
+      "organizeMode": string;
+      "organizeThreshold": number;
+      "organizeMaxTags": number;
+      "discoverEmail": string;
+      "discoverUseOpenAlex": boolean;
+      "discoverUseCrossref": boolean;
+      "discoverUseArxiv": boolean;
     };
   }
 }

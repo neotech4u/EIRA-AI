@@ -22,6 +22,20 @@ async function startup({ rootURI }, reason) {
   const ctx = { rootURI };
   ctx._globalThis = ctx;
 
+  // Ensure standard timers exist in the Zotero 11 bootstrap sandbox so async
+  // timeouts and Mock streaming never throw ReferenceError: setTimeout.
+  if (typeof ctx.setTimeout !== "function") {
+    try {
+      const { setTimeout, clearTimeout } = ChromeUtils.importESModule(
+        "resource://gre/modules/Timer.sys.mjs",
+      );
+      ctx.setTimeout = setTimeout;
+      ctx.clearTimeout = clearTimeout;
+    } catch (error) {
+      Zotero.debug(`[ZRCopilot] Could not load Timer.sys.mjs: ${String(error)}`);
+    }
+  }
+
   Services.scriptloader.loadSubScriptWithOptions(
     `${rootURI}content/scripts/__addonRef__.js`,
     { target: ctx, allowUnsafeURL: true },

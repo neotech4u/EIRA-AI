@@ -7,3 +7,12 @@ pref("maxOutputTokens", 1024);
 // Side panel state, persisted per profile.
 pref("panelCollapsed", false);
 pref("panelWidth", 380);
+// Organize settings (suggest-only default; auto-file is opt-in).
+pref("organizeMode", "suggest");
+pref("organizeThreshold", 80);
+pref("organizeMaxTags", 3);
+// Discover settings (optional contact email for OpenAlex/Crossref/Unpaywall).
+pref("discoverEmail", "");
+pref("discoverUseOpenAlex", true);
+pref("discoverUseCrossref", true);
+pref("discoverUseArxiv", true);

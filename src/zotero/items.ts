@@ -85,19 +85,35 @@ export function itemToPaperBrief(item: any): PaperBrief {
   };
 }
 
+async function ensureItemLoaded(item: any): Promise<any> {
+  if (!item) return item;
+  try {
+    if (typeof item.loadDataType === "function") {
+      await Promise.all([
+        item.loadDataType("itemData"),
+        item.loadDataType("creators"),
+        item.loadDataType("tags"),
+      ]);
+    }
+  } catch {
+    // Older/mock items may not implement loadDataType.
+  }
+  return item;
+}
+
 async function resolveParentItem(attachmentOrItem: any): Promise<any | null> {
   if (!attachmentOrItem) {
     return null;
   }
   if (attachmentOrItem.isRegularItem?.()) {
-    return attachmentOrItem;
+    return ensureItemLoaded(attachmentOrItem);
   }
   const parentID = attachmentOrItem.parentItemID ?? attachmentOrItem.parentID;
   if (!parentID) {
     return null;
   }
   const parent = await Zotero.Items.getAsync(parentID);
-  return parent || null;
+  return parent ? ensureItemLoaded(parent) : null;
 }
 
 /** Build paper context from a reader's attachment item ID. */
@@ -177,6 +193,7 @@ export async function lookupByItemKey(itemKey: string): Promise<PaperLookup | nu
     if (!item) {
       return null;
     }
+    await ensureItemLoaded(item);
     return {
       paper: itemToPaperBrief(item),
       itemID: item.id,

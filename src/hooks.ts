@@ -1,4 +1,6 @@
 import { config } from "../package.json";
+import { discoveryService } from "./services/discoveryService";
+import { organizerService } from "./services/organizerService";
 import { panelStore } from "./ui/store";
 import { registerReaderSelectionPopup } from "./zotero/selectionPopup";
 import { sidePane } from "./zotero/sidePane";
@@ -38,6 +40,12 @@ async function onStartup(): Promise<void> {
     log("Could not register EIRA context menus", error);
   }
 
+  try {
+    organizerService.registerNotifier();
+  } catch (error) {
+    log("Could not register organizer notifier", error);
+  }
+
   const windows = Zotero.getMainWindows() as any[];
   for (const win of windows) {
     await onMainWindowLoad(win);
@@ -70,9 +78,14 @@ async function onMainWindowUnload(win: any): Promise<void> {
 
 function onPrefsChanged(): void {
   void panelStore.refreshProviderLabel();
+  organizerService.refreshMode();
 }
 
 async function onShutdown(): Promise<void> {
+  organizerService.unregisterNotifier();
+  organizerService.cancel();
+  discoveryService.cancel();
+  panelStore.stop();
   unregisterMenus();
   try {
     sidePane.removeAll();

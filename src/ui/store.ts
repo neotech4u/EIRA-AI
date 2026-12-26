@@ -22,6 +22,7 @@ import {
   getSelectedProvider,
   loadProviderConfig,
 } from "../zotero/providerConfig";
+import { cancelTimeout, scheduleTimeout } from "../utils/timers";
 
 export type PanelTab = "ask" | "organize" | "discover";
 
@@ -304,23 +305,24 @@ class PanelStore {
     const selectedLabel = PROVIDER_LABELS[selectedProvider] ?? selectedProvider;
     this.sendPending = true;
     this.set({
-      status: "Loading saved provider settings…",
+      status: `Loading saved ${selectedLabel} settings…`,
       notice: null,
       lastSavedNote: null,
     });
     let config: ProviderConfig;
     let provider;
     let configTimedOut = false;
-    const configTimer = setTimeout(() => {
-      configTimedOut = true;
-      this.sendPending = false;
-      this.set({
-        status:
-          "Loading saved provider settings timed out. The model request was not sent.",
-        notice: `Restart Zotero and try again. If this continues, the saved ${selectedLabel} key lookup may be stuck.`,
-      });
-    }, 15000);
+    let configTimer: ReturnType<typeof scheduleTimeout> = null;
     try {
+      configTimer = scheduleTimeout(() => {
+        configTimedOut = true;
+        this.sendPending = false;
+        this.set({
+          status:
+            "Loading saved provider settings timed out. The model request was not sent.",
+          notice: `Restart Zotero and try again. If this continues, the saved ${selectedLabel} key lookup may be stuck.`,
+        });
+      }, 15000);
       const raw = await loadProviderConfig();
       if (configTimedOut) return;
       config = validateProviderConfig(raw);
@@ -330,11 +332,12 @@ class PanelStore {
       this.sendPending = false;
       this.set({
         status: friendlyError(error),
-        notice: "Open Settings to configure a provider, or choose Mock / demo to try the panel.",
+        notice:
+          "Open Settings to configure a provider, or choose Mock / demo to try the panel.",
       });
       return;
     } finally {
-      if (configTimer) clearTimeout(configTimer);
+      cancelTimeout(configTimer);
     }
 
     const userMessage: UiMessage = {
@@ -373,11 +376,12 @@ class PanelStore {
 
     let accumulated = "";
     let requestTimedOut = false;
-    const requestTimer = setTimeout(() => {
-      requestTimedOut = true;
-      controller.abort();
-    }, 90000);
+    let requestTimer: ReturnType<typeof scheduleTimeout> = null;
     try {
+      requestTimer = scheduleTimeout(() => {
+        requestTimedOut = true;
+        controller.abort();
+      }, 90000);
       for await (const event of provider.streamChat({
         messages: prompt.messages,
         signal: controller.signal,
@@ -391,9 +395,12 @@ class PanelStore {
       }
       if (!accumulated.trim()) {
         this.updateMessage(assistantID, {
-          content: "The provider returned an empty response. Check the model and try again.",
+          content:
+            "The provider returned an empty response. Check the model and try again.",
           error: true,
         });
+      } else {
+        this.set({ status: null });
       }
     } catch (error) {
       if (requestTimedOut) {
@@ -403,6 +410,7 @@ class PanelStore {
             : `The ${PROVIDER_LABELS[config.provider]} request timed out. Check the connection and try again.`,
           error: true,
         });
+        this.set({ status: null });
       } else if (controller.signal.aborted) {
         this.updateMessage(assistantID, {
           content: accumulated
@@ -410,6 +418,7 @@ class PanelStore {
             : "_Stopped before the answer started._",
           stopped: true,
         });
+        this.set({ status: null });
       } else {
         const message = friendlyError(error, config.apiKey);
         if (accumulated) {
@@ -420,9 +429,10 @@ class PanelStore {
         } else {
           this.updateMessage(assistantID, { content: message, error: true });
         }
+        this.set({ status: null });
       }
     } finally {
-      clearTimeout(requestTimer);
+      cancelTimeout(requestTimer);
       if (this.abortController === controller) {
         this.abortController = null;
       }

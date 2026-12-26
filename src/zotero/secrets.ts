@@ -1,4 +1,5 @@
 import type { ProviderId } from "../ai/types";
+import { withTimeout } from "../utils/timers";
 
 /**
  * API keys live in Zotero's login manager, not in prefs or conversation files.
@@ -6,6 +7,7 @@ import type { ProviderId } from "../ai/types";
  */
 const LOGIN_ORIGIN = "https://eira-ai.invalid";
 const LOGIN_REALM = "EIRA AI API key";
+const LOGIN_TIMEOUT_MS = 10000;
 
 function log(message: string, error?: unknown): void {
   const detail = error instanceof Error ? `: ${error.message}` : "";
@@ -29,7 +31,7 @@ async function findLogins(provider: ProviderId): Promise<nsILoginInfo[]> {
     origin: LOGIN_ORIGIN,
     httpRealm: LOGIN_REALM,
   })) as nsILoginInfo[];
-  return logins.filter(
+  return (logins ?? []).filter(
     (login) =>
       login.origin === LOGIN_ORIGIN &&
       login.httpRealm === LOGIN_REALM &&
@@ -42,7 +44,11 @@ export async function getApiKey(provider: ProviderId): Promise<string> {
     return "";
   }
   try {
-    const logins = await findLogins(provider);
+    const logins = await withTimeout(
+      findLogins(provider),
+      LOGIN_TIMEOUT_MS,
+      `Timed out reading saved ${provider} key from Zotero login manager.`,
+    );
     return logins[0]?.password ?? "";
   } catch (error) {
     log(`Could not read API key from login manager`, error);

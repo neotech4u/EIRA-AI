@@ -85,6 +85,67 @@
     </html:p>
   </html:div>
 
+  <html:div class="zrc-prefs-card" style="margin-top: 12px;">
+    <html:label class="zrc-prefs-label" for="zrcopilot-organize-mode"
+      >Organize mode</html:label
+    >
+    <html:select id="zrcopilot-organize-mode" class="zrc-prefs-input">
+      <html:option value="suggest">Suggest only (review before changes)</html:option>
+      <html:option value="auto">Auto-file high-confidence existing folders</html:option>
+    </html:select>
+    <html:p class="zrc-prefs-help">
+      New collections are never created automatically. Every applied change can
+      be undone from the Organize tab.
+    </html:p>
+
+    <html:label class="zrc-prefs-label" for="zrcopilot-organize-threshold"
+      >Auto-file confidence threshold (%)</html:label
+    >
+    <html:input
+      id="zrcopilot-organize-threshold"
+      class="zrc-prefs-input zrc-prefs-input-small"
+      type="number"
+      min="50"
+      max="99"
+      step="1"
+    />
+
+    <html:label class="zrc-prefs-label" for="zrcopilot-organize-max-tags"
+      >Maximum tags per paper</html:label
+    >
+    <html:input
+      id="zrcopilot-organize-max-tags"
+      class="zrc-prefs-input zrc-prefs-input-small"
+      type="number"
+      min="1"
+      max="6"
+      step="1"
+    />
+
+    <html:label class="zrc-prefs-label" for="zrcopilot-discover-email"
+      >Discover contact email (optional)</html:label
+    >
+    <html:input
+      id="zrcopilot-discover-email"
+      class="zrc-prefs-input"
+      type="email"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder="you@example.edu"
+    />
+    <html:p class="zrc-prefs-help">
+      Sent only to OpenAlex, Crossref, and Unpaywall for polite API access and
+      legal open-access PDF lookup.
+    </html:p>
+
+    <html:label class="zrc-prefs-label">Discover databases</html:label>
+    <html:div style="display: flex; gap: 14px; flex-wrap: wrap; padding: 2px 0;">
+      <html:label><html:input id="zrcopilot-discover-openalex" type="checkbox" /> OpenAlex</html:label>
+      <html:label><html:input id="zrcopilot-discover-crossref" type="checkbox" /> Crossref</html:label>
+      <html:label><html:input id="zrcopilot-discover-arxiv" type="checkbox" /> arXiv</html:label>
+    </html:div>
+  </html:div>
+
   <html:div class="zrc-prefs-actions">
     <html:button
       id="zrcopilot-save"

@@ -18,4 +18,11 @@ export const PREF_UI_IDS = {
   save: `${config.addonRef}-save`,
   test: `${config.addonRef}-test`,
   status: `${config.addonRef}-settings-status`,
+  organizeMode: `${config.addonRef}-organize-mode`,
+  organizeThreshold: `${config.addonRef}-organize-threshold`,
+  organizeMaxTags: `${config.addonRef}-organize-max-tags`,
+  discoverEmail: `${config.addonRef}-discover-email`,
+  discoverOpenAlex: `${config.addonRef}-discover-openalex`,
+  discoverCrossref: `${config.addonRef}-discover-crossref`,
+  discoverArxiv: `${config.addonRef}-discover-arxiv`,
 } as const;
