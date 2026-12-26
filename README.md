@@ -1,24 +1,77 @@
 # EIRA AI
 
-EIRA AI is a Zotero 11 AI research workspace with a persistent side panel.
+EIRA AI is a **Zotero 11** AI research workspace with a persistent side panel for reading, organizing, and discovering papers — shipped as a single `.xpi` with no backend, no accounts, and no telemetry.
 
-## Current features
+## Features
 
-- Ask questions about selected PDF text or attached library items.
-- Stream responses from OpenAI, OpenAI-compatible endpoints, Gemini, Anthropic, or the built-in Mock provider.
-- Store API keys in Zotero's login manager.
-- Save answers as Zotero notes.
-- Preview the context that will be sent before submitting.
+### Persistent Side Panel
+- **Always-available right dock** shared across library tabs and PDF reader tabs in each Zotero main window (stays outside `#tabs-deck`).
+- **Resizable & collapsible** with saved width and collapsed state, toggled from the **`✦`** button in the tabs toolbar.
+- **Animated EIRA AI companion** built from the EIRA robot icon that reacts to **idle**, **working** (Ask streaming, Organize classifying, or Discover searching), and **error** states, respecting `prefers-reduced-motion`.
+- Styled with Zotero light/dark theme variables.
 
-The Organize and Discover tabs are scaffolded for the next milestones.
+### Ask (Read & Ask)
+- **PDF reader text selection:** Select text in a PDF and click **`✦ Ask AI`** in the official reader popup to attach the passage, page label, and parent paper metadata without auto-sending.
+- **Library context:** Attach selected items via **`＋ Add selected items`** or the **`Ask EIRA AI`** right-click context menu on library rows and item-pane rows (up to 6 removable context chips).
+- **Context preview:** Toggle **`What will be sent?`** to inspect the exact system prompt and fenced `<source>` blocks before submitting.
+- **Real-time streaming & safe Markdown:** Streams provider responses incrementally and renders Markdown safely via `DOMParser` with a strict tag/attribute allowlist (inline code spans are protected from bold/link formatting).
+- **Controls:** Stop mid-stream, **`↻ Retry`** failed/stopped replies, **`New chat`**, and **`Save as note`** (saves as a child note of the attached paper, or as a standalone note).
+- Preserves your draft question when adding additional reader selections.
 
-## Build
+### Organize (Collections & Tags)
+- **Scan & classify:** **`Scan unfiled PDFs`** finds up to 15 unfiled regular items with PDF attachments, or use **`Organize selected`** for any chosen items. Runs serially with progress and **`Stop`**.
+- **Suggest-first workflow:** Defaults to **`Suggest only`** review mode; optional opt-in **`Auto-file high confidence`** applies automatically *only* to existing collections that meet your confidence threshold and lead margin over the alternative. **New collections are never created automatically.**
+- **Code-enforced invariants:** Validates structured AI output against your live Zotero collection tree and rejects invented folder paths.
+- **Reusable tags:** Adds manual tags only (type `0`), reuses existing tag casing, deduplicates near-duplicates (case/space/hyphen/underscore), excludes generic words and years, and enforces your max-tag cap (1–6, default 3).
+- **Full control & Undo:** Pick a different folder from an inline dropdown, **`Accept`**, **`Create & Accept`** (when a new folder is suggested), or **`Dismiss`**. **`Recent changes`** lets you **`Undo`** filing and removes only tags EIRA AI added.
+- **New-item notice:** Watches added items via `Zotero.Notifier` and prompts you to review instead of making background API calls automatically.
 
-```powershell
-npm.cmd install
-npm.cmd run test:unit
-npm.cmd run build
+### Discover (Literature Search & Import)
+- **Real scholarly databases:** Searches **OpenAlex**, **Crossref**, and **arXiv** directly (each toggleable in Settings), plus optional **Unpaywall** lookup for legal open-access PDFs when a contact email is set.
+- **Optional AI assistance:** Expands your question into concise search queries (gracefully falling back to your raw query) and optionally reranks up to 20 results with one-line relevance notes. **AI never invents papers** — only API-returned records can be imported.
+- **Deduplication & status badges:** Merges records by DOI/normalized title, flags papers **`In library`**, and displays source, **`OA PDF`**, and citation-count badges.
+- **Safe import:** Checks for library duplicates before creating an item, downloads only HTTPS open-access PDFs (40 MB limit, verified `%PDF-` magic header), falls back to metadata-only if no valid OA PDF is available, and provides **`Open ↗`** and **`Ask AI`** shortcuts.
+
+### AI Providers & Settings
+Configure everything under **Edit → Settings → EIRA AI**:
+
+| Provider | API | Default Base URL |
+| --- | --- | --- |
+| **OpenAI** | Responses API (`/responses`) | `https://api.openai.com/v1` |
+| **OpenAI-compatible** | Chat Completions (`/chat/completions`) | `https://openrouter.ai/api/v1` (supports OpenRouter, Groq, Together, DeepSeek, LM Studio, Ollama, etc.) |
+| **Google Gemini** | `generateContent` / `streamGenerateContent` | `https://generativelanguage.googleapis.com/v1beta` |
+| **Anthropic Claude** | Messages API (`/messages`) | `https://api.anthropic.com/v1` |
+| **Mock / demo** | Local (no network, no API key) | — |
+
+- **Provider resilience:** Plain `fetch` adapters with no vendor SDKs; Gemini includes automatic fallback from stalled SSE streams to non-streaming `:generateContent`, leading `models/` normalization, and clear `MAX_TOKENS`/safety errors. Anthropic normalizes leading-assistant and consecutive same-role turns.
+- **Settings controls:** Provider, base URL, model ID, API key save/clear, **`Test connection`**, max output tokens, Organize mode/threshold/max tags, Discover contact email, and database toggles.
+- **Zotero 11 compatibility:** Sandbox-safe timers (`Timer.sys.mjs`), cross-realm Web globals (`AbortController`, `DOMException`, `fetch`, etc.), lazy item data loading (`loadDataType`), and live settings sync across the preferences and main-window bundles.
+
+### Privacy & Security
+- **Direct-to-provider:** No backend server, no accounts, no telemetry.
+- **Secure key storage:** API keys are stored in Zotero's Login Manager via async APIs (never in preferences, logs, or chat messages) and redacted from error messages.
+- **Transport safety:** Requires `https://`; plain `http://` is permitted only for local servers (`localhost`, `127.0.0.1`, `[::1]`, `::1`).
+- **Prompt-injection fencing:** Quoted passages and paper metadata are wrapped in `<source>` tags and treated as untrusted data.
+- **Legal open access only:** No paywall bypassing or publisher scraping.
+
+## Install
+
+1. Download the latest `eira-ai.xpi` from [GitHub Releases](https://github.com/neotech4u/EIRA-AI/releases/latest).
+2. In Zotero 11, open **Tools → Plugins → gear menu → Install Plugin From File…** and select `eira-ai.xpi`.
+3. Open **Edit → Settings → EIRA AI** to choose a provider (or select **Mock / demo** to try the interface without an API key).
+
+> **Tip for Gemini users:** Use a fast model ID such as `gemini-2.5-flash` (or `gemini-2.5-flash-lite`) and set **Maximum output tokens** to `2048`–`4096` so thinking models have enough room to finish their answer.
+
+## Build & Test
+
+```bash
+npm ci
+npm run test:unit
+npm run build
+npx eslint .
 ```
+
+On Windows PowerShell, use `npm.cmd` in place of `npm`.
 
 The installable XPI is generated at:
 
@@ -26,5 +79,9 @@ The installable XPI is generated at:
 .scaffold/build/eira-ai.xpi
 ```
 
-EIRA AI targets Zotero 11 and is licensed under AGPL-3.0-or-later.
+Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which runs the unit tests, builds `eira-ai.xpi`, and attaches it to the corresponding GitHub Release.
 
+## Compatibility & License
+
+- **Target:** Zotero 11 (`11.0`–`11.*`)
+- **License:** AGPL-3.0-or-later
