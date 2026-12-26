@@ -11,6 +11,7 @@
 <p align="center">
   <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
+  <a href="#roadmap-planned-features">Roadmap</a> ·
   <a href="#install">Install</a> ·
   <a href="#build--test">Build &amp; Test</a> ·
   <a href="#compatibility--license">License</a>
@@ -89,6 +90,38 @@ Configure everything under **Edit → Settings → EIRA AI**:
 - **Transport safety:** Requires `https://`; plain `http://` is permitted only for local servers (`localhost`, `127.0.0.1`, `[::1]`, `::1`).
 - **Prompt-injection fencing:** Quoted passages and paper metadata are wrapped in `<source>` tags and treated as untrusted data.
 - **Legal open access only:** No paywall bypassing or publisher scraping.
+
+## Roadmap (Planned Features)
+
+Planned features we aim to bring in future releases:
+
+### Quick Wins
+
+- [ ] **Persistent chat history:** Save Ask threads locally in the Zotero profile (`eira-ai/conversations/*.json`) with a thread switcher and delete controls so conversations survive restarts.
+- [ ] **Quick-action chips in Ask:** One-click prompts (*Explain*, *Summarize*, *Key findings*, *Define terms*, *Critique methodology*) right above the composer when a PDF passage is attached.
+- [ ] **Per-message actions:** **Copy** and **Save as note** buttons on every assistant response (not just the latest reply).
+- [ ] **Live model picker in Settings:** A **Fetch models** button using each provider's `/models` endpoint so users can pick models instead of typing exact IDs manually.
+- [ ] **In-app auto-updates (`update.json`):** Publish `update.json` to a `release` tag in [`.github/workflows/release.yml`](.github/workflows/release.yml) so Zotero 11 notifies users of new releases automatically.
+
+### Deeper Research Workflows
+
+- [ ] **Full-PDF retrieval with page citations:** Local keyword/BM25 retrieval over Zotero's cached full-text PDF content so Ask can answer from any section, table, or conclusion with `[p. X]` citations.
+- [ ] **Multi-paper comparison table:** Select 2–5 library items to generate a structured comparison matrix (Research Question, Method, Dataset, Key Findings, Limitations) exportable to a Zotero note, Markdown, or CSV.
+- [ ] **Organize enhancements:**
+  - Short per-collection descriptions in Settings to guide classification accuracy.
+  - Persisted processed/dismissed item tracking so re-scans skip already-reviewed papers across restarts.
+  - Multi-select **Bulk Accept** for high-confidence suggestions.
+  - Collection path filtering and *"Always file this journal/tag here"* rules.
+- [ ] **Discover enhancements:**
+  - **Find similar papers** from a library item's context menu (seed-paper search).
+  - **Year range** and **Open Access only** filters.
+  - **PubMed / Europe PMC** source for biomedical and life-science literature.
+  - Multi-select batch import with an optional handoff to **Organize**.
+
+### Future / Nice-to-Have
+
+- [ ] **PDF figure & equation vision Q&A:** Send cropped figures, tables, or equations from the PDF reader to multimodal models (Gemini, OpenAI, Claude).
+- [ ] **Annotation context toggle & token estimate:** Optionally attach existing PDF highlights/annotations as context chips, with an approximate token/cost indicator per request.
 
 ## Install
 
