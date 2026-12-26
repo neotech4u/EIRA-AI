@@ -85,3 +85,7 @@ Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/
 
 - **Target:** Zotero 11 (`11.0`–`11.*`)
 - **License:** AGPL-3.0-or-later
+
+## Screenshots
+
+<img width="1366" height="730" alt="Screenshot EiRA1" src="https://github.com/user-attachments/assets/a539a3af-ffc2-42d7-9bf3-f2a5bd4f9d9b" /><img width="299" height="653" alt="Screenshot EiRA2" src="https://github.com/user-attachments/assets/0d56b790-70d7-45e6-a3b9-e213a31ba289" /><img width="1366" height="730" alt="Screenshot EiRA1" src="https://github.com/user-attachments/assets/79c309fc-3218-4f58-821f-2b67bed853fc" />
