@@ -82,6 +82,7 @@ class PanelStore {
 
   private listeners = new Set<() => void>();
   private abortController: AbortController | null = null;
+  private sendPending = false;
   private readonly maxChips = 6;
 
   getSnapshot = (): PanelState => this.state;
@@ -291,14 +292,19 @@ class PanelStore {
   }
 
   async send(): Promise<void> {
-    if (this.state.isStreaming) return;
+    if (this.state.isStreaming || this.sendPending) return;
     const question = this.state.draft.trim();
     if (!question) {
       this.set({ status: "Type a question first." });
       return;
     }
 
-    this.set({ status: null, notice: null, lastSavedNote: null });
+    this.sendPending = true;
+    this.set({
+      status: "Preparing response…",
+      notice: null,
+      lastSavedNote: null,
+    });
     let config: ProviderConfig;
     let provider;
     try {
@@ -306,6 +312,7 @@ class PanelStore {
       config = validateProviderConfig(raw);
       provider = createProvider(config);
     } catch (error) {
+      this.sendPending = false;
       this.set({
         status: friendlyError(error),
         notice: "Open Settings to configure a provider, or choose Mock / demo to try the panel.",
@@ -389,6 +396,7 @@ class PanelStore {
       if (this.abortController === controller) {
         this.abortController = null;
       }
+      this.sendPending = false;
       this.set({ isStreaming: false });
     }
   }

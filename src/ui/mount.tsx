@@ -134,13 +134,20 @@ export function mountSidePanel(
     makeElement(doc, "span", "zrcopilot-kbd-hint", "Enter to send · Shift+Enter for newline"),
   );
   const inputRow = makeElement(doc, "form", "zrcopilot-input-row");
-  inputRow.addEventListener("submit", (event) => {
-    event.preventDefault();
+  let lastSendActivation = 0;
+  const activateSend = () => {
+    const now = Date.now();
+    if (now - lastSendActivation < 350) return;
+    lastSendActivation = now;
     if (panelStore.getSnapshot().isStreaming) {
       panelStore.stop();
     } else {
       void panelStore.send();
     }
+  };
+  inputRow.addEventListener("submit", (event) => {
+    event.preventDefault();
+    activateSend();
   });
   const textarea = makeElement(doc, "textarea", "zrcopilot-textarea");
   textarea.rows = 3;
@@ -150,7 +157,7 @@ export function mountSidePanel(
   textarea.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !(event as any).isComposing) {
       event.preventDefault();
-      void panelStore.send();
+      activateSend();
     }
   });
   const sendButton = makeButton(
@@ -159,6 +166,13 @@ export function mountSidePanel(
     "zrcopilot-button zrcopilot-button-primary zrcopilot-send",
   );
   sendButton.type = "submit";
+  sendButton.addEventListener("mousedown", (event) => {
+    if (event.button === 0) activateSend();
+  });
+  sendButton.addEventListener("click", (event) => {
+    event.preventDefault();
+    activateSend();
+  });
   inputRow.append(textarea, sendButton);
   composer.append(chips, toolRow, inputRow);
   askView.append(messages, empty, status, composer);
