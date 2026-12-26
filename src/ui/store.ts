@@ -301,23 +301,37 @@ class PanelStore {
 
     this.sendPending = true;
     this.set({
-      status: "Preparing response…",
+      status: "Loading saved provider settings…",
       notice: null,
       lastSavedNote: null,
     });
     let config: ProviderConfig;
     let provider;
+    let configTimedOut = false;
+    let configTimer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const raw = await loadProviderConfig();
+      const raw = await Promise.race([
+        loadProviderConfig(),
+        new Promise<never>((_resolve, reject) => {
+          configTimer = setTimeout(() => {
+            configTimedOut = true;
+            reject(new Error("Loading the saved provider settings took too long."));
+          }, 15000);
+        }),
+      ]);
       config = validateProviderConfig(raw);
       provider = createProvider(config);
     } catch (error) {
       this.sendPending = false;
       this.set({
-        status: friendlyError(error),
+        status: configTimedOut
+          ? "Loading the saved provider settings timed out. Restart Zotero and try again."
+          : friendlyError(error),
         notice: "Open Settings to configure a provider, or choose Mock / demo to try the panel.",
       });
       return;
+    } finally {
+      if (configTimer) clearTimeout(configTimer);
     }
 
     const userMessage: UiMessage = {
@@ -351,10 +365,15 @@ class PanelStore {
       providerLabel: `Provider: ${PROVIDER_LABELS[config.provider]}`,
       status: prompt.truncated
         ? "Some context was shortened to fit the prompt budget."
-        : null,
+        : `Waiting for ${PROVIDER_LABELS[config.provider]}…`,
     });
 
     let accumulated = "";
+    let requestTimedOut = false;
+    const requestTimer = setTimeout(() => {
+      requestTimedOut = true;
+      controller.abort();
+    }, 90000);
     try {
       for await (const event of provider.streamChat({
         messages: prompt.messages,
@@ -374,7 +393,14 @@ class PanelStore {
         });
       }
     } catch (error) {
-      if (controller.signal.aborted) {
+      if (requestTimedOut) {
+        this.updateMessage(assistantID, {
+          content: accumulated
+            ? `${accumulated}\n\n**Error:** The ${PROVIDER_LABELS[config.provider]} request timed out. Check the connection and try again.`
+            : `The ${PROVIDER_LABELS[config.provider]} request timed out. Check the connection and try again.`,
+          error: true,
+        });
+      } else if (controller.signal.aborted) {
         this.updateMessage(assistantID, {
           content: accumulated
             ? `${accumulated}\n\n_Stopped._`
@@ -393,6 +419,7 @@ class PanelStore {
         }
       }
     } finally {
+      clearTimeout(requestTimer);
       if (this.abortController === controller) {
         this.abortController = null;
       }
