@@ -415,10 +415,14 @@ class PanelStore {
       }
     } catch (error) {
       if (requestTimedOut) {
+        const hint =
+          config.provider === "gemini"
+            ? " Try a faster model (e.g. gemini-2.5-flash), check any VPN/proxy, or raise Maximum output tokens in Settings."
+            : " Check the connection, model ID, and try again.";
         this.updateMessage(assistantID, {
           content: accumulated
-            ? `${accumulated}\n\n**Error:** The ${PROVIDER_LABELS[config.provider]} request timed out. Check the connection and try again.`
-            : `The ${PROVIDER_LABELS[config.provider]} request timed out. Check the connection and try again.`,
+            ? `${accumulated}\n\n**Error:** The ${PROVIDER_LABELS[config.provider]} request timed out.${hint}`
+            : `The ${PROVIDER_LABELS[config.provider]} request timed out.${hint}`,
           error: true,
         });
         this.set({ status: null });

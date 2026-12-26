@@ -422,6 +422,96 @@ test("Gemini: structured output uses responseSchema without unsupported keywords
   }
 });
 
+test("Gemini: strips leading models/ prefix from model ID", async () => {
+  const fetchMock = installFetch(() =>
+    sse('data: {"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}\n\n'),
+  );
+  try {
+    const provider = new GeminiProvider(
+      { ...geminiConfig, model: "models/gemini-2.5-flash" },
+      geminiConfig.baseUrl,
+    );
+    const events = await collect(provider.streamChat({ messages }));
+    assert.equal(textOf(events), "ok");
+    assert.equal(
+      fetchMock.calls[0].url,
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+    );
+  } finally {
+    fetchMock.restore();
+  }
+});
+
+test("Gemini: falls back to non-streaming generateContent when SSE stalls", async () => {
+  const fetchMock = installFetch((call) => {
+    if (call.url.includes(":streamGenerateContent")) {
+      return new Promise<Response>((_resolve, reject) => {
+        // Wait until the stall timer aborts the request.
+        const err = new Error("Aborted");
+        err.name = "AbortError";
+        setTimeout(() => reject(err), 35);
+      });
+    }
+    return json({
+      candidates: [
+        {
+          content: { parts: [{ text: "Fallback answer" }] },
+          finishReason: "STOP",
+        },
+      ],
+    });
+  });
+  try {
+    const provider = new GeminiProvider(geminiConfig, geminiConfig.baseUrl, {
+      firstChunkTimeoutMs: 25,
+    });
+    const events = await collect(provider.streamChat({ messages }));
+    assert.equal(textOf(events), "Fallback answer");
+    assert.equal((events.at(-1) as any).finishReason, "STOP");
+    assert.equal(fetchMock.calls.length, 2);
+    assert.match(fetchMock.calls[0].url, /:streamGenerateContent\?alt=sse$/);
+    assert.match(fetchMock.calls[1].url, /:generateContent$/);
+  } finally {
+    fetchMock.restore();
+  }
+});
+
+test("Gemini: reports helpful errors for MAX_TOKENS empty output and blocked prompts", async () => {
+  const fetchMock1 = installFetch(() =>
+    sse(
+      'data: {"candidates":[{"content":{"parts":[{"text":"thinking","thought":true}]},"finishReason":"MAX_TOKENS"}]}\n\n',
+    ),
+  );
+  try {
+    const provider = new GeminiProvider(geminiConfig, geminiConfig.baseUrl);
+    await assert.rejects(
+      () => collect(provider.streamChat({ messages })),
+      (error: unknown) =>
+        error instanceof ProviderError &&
+        error.code === "max_tokens_empty" &&
+        /Maximum output tokens/i.test(error.message),
+    );
+  } finally {
+    fetchMock1.restore();
+  }
+
+  const fetchMock2 = installFetch(() =>
+    sse('data: {"promptFeedback":{"blockReason":"SAFETY"}}\n\n'),
+  );
+  try {
+    const provider = new GeminiProvider(geminiConfig, geminiConfig.baseUrl);
+    await assert.rejects(
+      () => collect(provider.streamChat({ messages })),
+      (error: unknown) =>
+        error instanceof ProviderError &&
+        error.code === "blocked" &&
+        /SAFETY/.test(error.message),
+    );
+  } finally {
+    fetchMock2.restore();
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Anthropic
 // ---------------------------------------------------------------------------

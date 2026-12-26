@@ -135,12 +135,18 @@ export async function* iterateSSE(
   } finally {
     if (!completed) {
       try {
-        await reader.cancel();
+        void reader.cancel().catch(() => {
+          // Ignore cancel errors when closing an aborted/stalled stream.
+        });
       } catch {
-        // Ignore cancel errors when closing an aborted/finished stream.
+        // Ignore synchronous cancel errors.
       }
     }
-    reader.releaseLock();
+    try {
+      reader.releaseLock();
+    } catch {
+      // Lock may already be released after cancel.
+    }
   }
 }
 
