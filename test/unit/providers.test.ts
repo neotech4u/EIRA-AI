@@ -582,3 +582,72 @@ test("Mock: aborted requests reject with an aborted ProviderError", async () => 
     (error: unknown) => error instanceof ProviderError && error.code === "aborted",
   );
 });
+
+test("OpenAI Responses: yields first delta before stream closes and forwards temperature", async () => {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const encoder = new TextEncoder();
+  const fetchMock = installFetch(() => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        controller = ctrl;
+        ctrl.enqueue(
+          encoder.encode(
+            'data: {"type":"response.output_text.delta","delta":"first"}\n\n',
+          ),
+        );
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  });
+  try {
+    const provider = new OpenAIResponsesProvider(openaiConfig, openaiConfig.baseUrl);
+    const iterator = provider.streamChat({ messages, temperature: 0.3 });
+    const first = await iterator.next();
+    assert.equal(first.done, false);
+    assert.deepEqual(first.value, { type: "text", delta: "first" });
+    assert.equal(fetchMock.calls[0].body.temperature, 0.3);
+
+    controller.enqueue(
+      encoder.encode(
+        'data: {"type":"response.output_text.delta","delta":" second"}\n\ndata: [DONE]\n\n',
+      ),
+    );
+    controller.close();
+    const second = await iterator.next();
+    assert.deepEqual(second.value, { type: "text", delta: " second" });
+    const done = await iterator.next();
+    assert.equal(done.value?.type, "done");
+  } finally {
+    fetchMock.restore();
+  }
+});
+
+test("Anthropic: drops leading assistant message and merges consecutive same-role messages", async () => {
+  const fetchMock = installFetch(() =>
+    sse('event: message_stop\ndata: {"type":"message_stop"}\n\n'),
+  );
+  try {
+    const provider = new AnthropicProvider(anthropicConfig, anthropicConfig.baseUrl);
+    await collect(
+      provider.streamChat({
+        messages: [
+          { role: "assistant", content: "Ignored preamble" },
+          { role: "user", content: "Part 1" },
+          { role: "user", content: "Part 2" },
+          { role: "assistant", content: "Reply" },
+          { role: "user", content: "Follow-up" },
+        ],
+      }),
+    );
+    assert.deepEqual(fetchMock.calls[0].body.messages, [
+      { role: "user", content: "Part 1\n\nPart 2" },
+      { role: "assistant", content: "Reply" },
+      { role: "user", content: "Follow-up" },
+    ]);
+  } finally {
+    fetchMock.restore();
+  }
+});

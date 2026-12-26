@@ -15,7 +15,7 @@ import {
   readJsonBody,
   requestGet,
 } from "./http";
-import { readSSE } from "./sse";
+import { iterateSSE } from "./sse";
 import { extractJson } from "./json";
 import { networkError } from "./errors";
 
@@ -71,22 +71,22 @@ export class OpenAICompatibleProvider implements AIProvider {
     );
     await ensureOk(response, LABEL, this.config.apiKey);
 
-    const events: StreamEvent[] = [];
     let finished = false;
     let finishReason: string | undefined;
 
     try {
-      await readSSE(response, (message) => {
-        if (finished) return;
+      for await (const message of iterateSSE(response)) {
+        if (finished) break;
         if (message.data.trim() === "[DONE]") {
           finished = true;
-          return;
+          break;
         }
         let payload: Record<string, any>;
         try {
           payload = parseSseJson(message.data, LABEL);
         } catch {
-          return;
+          // Skip non-JSON keep-alive/comment payloads from compatible gateways.
+          continue;
         }
         if (payload.error) {
           const message =
@@ -99,23 +99,21 @@ export class OpenAICompatibleProvider implements AIProvider {
           });
         }
         const choice = Array.isArray(payload.choices) ? payload.choices[0] : undefined;
-        if (!choice) return;
+        if (!choice) continue;
         const delta = collectTextParts(choice.delta?.content);
         if (delta) {
-          events.push({ type: "text", delta });
+          yield { type: "text", delta };
         }
         if (choice.finish_reason) {
           finishReason = String(choice.finish_reason);
           finished = true;
+          break;
         }
-      });
+      }
     } catch (error) {
-      throw networkError(LABEL, error);
+      throw networkError(LABEL, error, this.config.apiKey);
     }
 
-    for (const event of events) {
-      yield event;
-    }
     yield { type: "done", finishReason };
   }
 

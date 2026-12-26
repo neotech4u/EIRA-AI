@@ -11,11 +11,9 @@ import {
   type ProviderId,
 } from "./ai";
 import { PREF_UI_IDS } from "./constants";
-import { panelStore } from "./ui/store";
 import {
   getDefaultBaseUrl,
   getSelectedProvider,
-  loadProviderConfig,
   saveProviderPrefs,
 } from "./zotero/providerConfig";
 import { getApiKey, hasApiKey, setApiKey } from "./zotero/secrets";
@@ -207,7 +205,11 @@ function initPane(win: Window, doc: Document): void {
       keyInput.value = "";
     }
     await refreshKeyHelp();
-    void panelStore.refreshProviderLabel();
+    try {
+      (Zotero as any)[config.addonInstance]?.hooks?.onPrefsChanged?.();
+    } catch {
+      // Main plugin instance may not be active if settings were opened standalone.
+    }
     return true;
   };
 
@@ -297,6 +299,7 @@ function initPane(win: Window, doc: Document): void {
     void (async () => {
       const controller = new AbortController();
       let timedOut = false;
+      let apiKeyToRedact = keyInput.value.trim();
       const timer = win.setTimeout(() => {
         timedOut = true;
         controller.abort();
@@ -305,6 +308,7 @@ function initPane(win: Window, doc: Document): void {
         // Save first so the panel uses exactly what was tested.
         await persistForm();
         const configValues = await providerFromForm();
+        apiKeyToRedact = configValues.apiKey || apiKeyToRedact;
         const provider = createProvider(configValues);
         await provider.testConnection(controller.signal);
         setStatus(
@@ -318,10 +322,7 @@ function initPane(win: Window, doc: Document): void {
             "error",
           );
         } else {
-          setStatus(
-            friendlyError(error, keyInput.value.trim()),
-            "error",
-          );
+          setStatus(friendlyError(error, apiKeyToRedact), "error");
         }
       } finally {
         win.clearTimeout(timer);

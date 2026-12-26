@@ -71,6 +71,10 @@
   box-sizing: border-box;
 }
 
+.zrcopilot-root [hidden] {
+  display: none !important;
+}
+
 .zrcopilot-panel {
   display: flex;
   flex-direction: column;

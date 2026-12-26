@@ -104,7 +104,11 @@ export function httpError(
   return new ProviderError(message, { code, status, retryable });
 }
 
-export function networkError(providerLabel: string, error: unknown): ProviderError {
+export function networkError(
+  providerLabel: string,
+  error: unknown,
+  apiKey = "",
+): ProviderError {
   if (error instanceof ProviderError) {
     return error;
   }
@@ -116,7 +120,7 @@ export function networkError(providerLabel: string, error: unknown): ProviderErr
   }
   const raw = error instanceof Error ? error.message : String(error);
   return new ProviderError(
-    `Could not reach ${providerLabel}. Check your internet connection and the base URL. (${redactSecrets(raw)})`,
+    `Could not reach ${providerLabel}. Check your internet connection and the base URL. (${redactSecrets(raw, apiKey ? [apiKey] : [])})`,
     { code: "network_error", retryable: true },
   );
 }

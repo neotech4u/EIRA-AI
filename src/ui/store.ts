@@ -186,7 +186,7 @@ class PanelStore {
         pageLabel: payload.pageLabel || "",
         paper,
       });
-      this.set({ draft: "", notice: null, lastSavedNote: null });
+      this.set({ notice: null, lastSavedNote: null });
     } finally {
       this.set({ busyAddingContext: false });
     }
@@ -265,10 +265,11 @@ class PanelStore {
       );
       let added = 0;
       for (const item of items ?? []) {
-        if (!item?.id || existingKeys.has(item.key)) continue;
+        if (!item?.id) continue;
+        if (item.isRegularItem?.() && existingKeys.has(item.key)) continue;
         if (this.state.chips.length >= this.maxChips) break;
         const lookup = await lookupByItemID(Number(item.id));
-        if (!lookup) continue;
+        if (!lookup || existingKeys.has(lookup.paper.itemKey)) continue;
         existingKeys.add(lookup.paper.itemKey);
         this.addChip({
           id: uid("paper"),
@@ -299,6 +300,8 @@ class PanelStore {
       return;
     }
 
+    const selectedProvider = getSelectedProvider();
+    const selectedLabel = PROVIDER_LABELS[selectedProvider] ?? selectedProvider;
     this.sendPending = true;
     this.set({
       status: "Loading saved provider settings…",
@@ -314,8 +317,7 @@ class PanelStore {
       this.set({
         status:
           "Loading saved provider settings timed out. The model request was not sent.",
-        notice:
-          "Restart Zotero and try again. If this continues, the saved Gemini key lookup is stuck.",
+        notice: `Restart Zotero and try again. If this continues, the saved ${selectedLabel} key lookup may be stuck.`,
       });
     }, 15000);
     try {

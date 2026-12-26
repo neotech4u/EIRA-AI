@@ -16,7 +16,7 @@ import {
   readJsonBody,
   requestGet,
 } from "./http";
-import { readSSE } from "./sse";
+import { iterateSSE } from "./sse";
 import { extractJson, stripSchemaForGemini, type JsonSchema } from "./json";
 import { networkError } from "./errors";
 
@@ -107,18 +107,18 @@ export class GeminiProvider implements AIProvider {
     );
     await ensureOk(response, LABEL, this.config.apiKey);
 
-    const events: StreamEvent[] = [];
     let finished = false;
     let finishReason: string | undefined;
 
     try {
-      await readSSE(response, (message) => {
-        if (finished || message.data.trim() === "[DONE]") return;
+      for await (const message of iterateSSE(response)) {
+        if (finished || message.data.trim() === "[DONE]") break;
         let payload: Record<string, any>;
         try {
           payload = parseSseJson(message.data, LABEL);
         } catch {
-          return;
+          // Skip non-JSON keep-alive/comment payloads from gateways.
+          continue;
         }
         if (payload.error) {
           throw new ProviderError(
@@ -134,20 +134,18 @@ export class GeminiProvider implements AIProvider {
         }
         const { text, finishReason: reason } = extractCandidateText(payload);
         if (text) {
-          events.push({ type: "text", delta: text });
+          yield { type: "text", delta: text };
         }
         if (reason) {
           finishReason = reason;
           finished = true;
+          break;
         }
-      });
+      }
     } catch (error) {
-      throw networkError(LABEL, error);
+      throw networkError(LABEL, error, this.config.apiKey);
     }
 
-    for (const event of events) {
-      yield event;
-    }
     yield { type: "done", finishReason };
   }
 

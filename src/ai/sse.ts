@@ -104,34 +104,51 @@ export class SSEDecoder {
   }
 }
 
-export async function readSSE(
+export async function* iterateSSE(
   response: Response,
-  onMessage: (message: SSEMessage) => void,
-): Promise<void> {
+): AsyncGenerator<SSEMessage> {
   if (!response.body) {
     throw new Error("The provider returned an empty response stream.");
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const sse = new SSEDecoder();
+  let completed = false;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) {
+        completed = true;
         break;
       }
       const text = decoder.decode(value, { stream: true });
       for (const message of sse.push(text)) {
-        onMessage(message);
+        yield message;
       }
     }
     for (const message of sse.push(decoder.decode())) {
-      onMessage(message);
+      yield message;
     }
     for (const message of sse.flush()) {
-      onMessage(message);
+      yield message;
     }
   } finally {
+    if (!completed) {
+      try {
+        await reader.cancel();
+      } catch {
+        // Ignore cancel errors when closing an aborted/finished stream.
+      }
+    }
     reader.releaseLock();
+  }
+}
+
+export async function readSSE(
+  response: Response,
+  onMessage: (message: SSEMessage) => void,
+): Promise<void> {
+  for await (const message of iterateSSE(response)) {
+    onMessage(message);
   }
 }

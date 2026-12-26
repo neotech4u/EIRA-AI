@@ -7,7 +7,7 @@ import {
   readJsonBody,
   requestGet,
 } from "./http";
-import { readSSE } from "./sse";
+import { iterateSSE } from "./sse";
 import { extractJson } from "./json";
 import { networkError } from "./errors";
 import type {
@@ -78,7 +78,7 @@ export class OpenAIResponsesProvider implements AIProvider {
   }
 
   async *streamChat(request: StreamRequest): AsyncGenerator<StreamEvent> {
-    const body = {
+    const body: Record<string, unknown> = {
       model: this.config.model,
       input: request.messages.map((message) => ({
         role: message.role,
@@ -87,6 +87,10 @@ export class OpenAIResponsesProvider implements AIProvider {
       stream: true,
       max_output_tokens: resolveMaxTokens(this.config, request.maxOutputTokens),
     };
+    const temperature = request.temperature ?? this.config.temperature;
+    if (temperature !== undefined) {
+      body.temperature = temperature;
+    }
     const response = await postJson(
       `${this.baseUrl}/responses`,
       authHeaders(this.config.apiKey),
@@ -100,20 +104,20 @@ export class OpenAIResponsesProvider implements AIProvider {
     let emittedText = false;
     let finished = false;
     let finishReason: string | undefined;
-    const events: StreamEvent[] = [];
 
     try {
-      await readSSE(response, (message) => {
-        if (finished) return;
+      for await (const message of iterateSSE(response)) {
+        if (finished) break;
         if (message.data.trim() === "[DONE]") {
           finished = true;
-          return;
+          break;
         }
         let payload: Record<string, any>;
         try {
           payload = parseSseJson(message.data, LABEL);
         } catch {
-          return;
+          // Skip non-JSON keep-alive/comment payloads from gateways.
+          continue;
         }
         const streamError = streamErrorFromEvent(payload);
         if (streamError) {
@@ -127,7 +131,7 @@ export class OpenAIResponsesProvider implements AIProvider {
             const delta = typeof payload.delta === "string" ? payload.delta : "";
             if (delta) {
               emittedText = true;
-              events.push({ type: "text", delta });
+              yield { type: "text", delta };
             }
             break;
           }
@@ -136,7 +140,7 @@ export class OpenAIResponsesProvider implements AIProvider {
             const fallback = extractResponseText(payload.response ?? {});
             if (!emittedText && fallback) {
               emittedText = true;
-              events.push({ type: "text", delta: fallback });
+              yield { type: "text", delta: fallback };
             }
             finishReason =
               payload.response?.incomplete_details?.reason ??
@@ -148,14 +152,12 @@ export class OpenAIResponsesProvider implements AIProvider {
           default:
             break;
         }
-      });
+        if (finished) break;
+      }
     } catch (error) {
-      throw networkError(LABEL, error);
+      throw networkError(LABEL, error, this.config.apiKey);
     }
 
-    for (const event of events) {
-      yield event;
-    }
     yield { type: "done", finishReason };
   }
 

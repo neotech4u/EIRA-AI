@@ -1,4 +1,5 @@
 import { config } from "../package.json";
+import { panelStore } from "./ui/store";
 import { registerReaderSelectionPopup } from "./zotero/selectionPopup";
 import { sidePane } from "./zotero/sidePane";
 import { registerPrefsPane } from "./zotero/prefsPane";
@@ -51,9 +52,7 @@ async function onMainWindowLoad(win: any): Promise<void> {
     return;
   }
   try {
-    win.MozXULElement?.insertFTLIfNeeded(
-      `${config.addonRef}-addon.ftl`,
-    );
+    win.MozXULElement?.insertFTLIfNeeded(`${config.addonRef}-addon.ftl`);
     sidePane.ensureForWindow(win);
   } catch (error) {
     // A Zotero markup change must never break the window itself.
@@ -67,6 +66,10 @@ async function onMainWindowUnload(win: any): Promise<void> {
   } catch (error) {
     log("Could not remove side panel from main window", error);
   }
+}
+
+function onPrefsChanged(): void {
+  void panelStore.refreshProviderLabel();
 }
 
 async function onShutdown(): Promise<void> {
@@ -91,4 +94,5 @@ export default {
   onShutdown,
   onMainWindowLoad,
   onMainWindowUnload,
+  onPrefsChanged,
 };

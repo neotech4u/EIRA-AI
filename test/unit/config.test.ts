@@ -5,6 +5,7 @@ import {
   friendlyError,
   httpError,
   isProviderId,
+  networkError,
   normalizeBaseUrl,
   redactSecrets,
   resolveMaxTokens,
@@ -177,5 +178,15 @@ test("friendlyError hides an API key echoed in an unexpected error", () => {
   const message = friendlyError(new Error("Failed with key sk-test-key-1234567890"), "sk-test-key-1234567890");
   assert.doesNotMatch(message, /sk-test-key-1234567890/);
   assert.match(message, /\[redacted\]/);
+});
+
+test("networkError redacts an explicit non-pattern API key", () => {
+  const err = networkError(
+    "OpenAI",
+    new Error("fetch failed for custom-token-987654"),
+    "custom-token-987654",
+  );
+  assert.doesNotMatch(err.message, /custom-token-987654/);
+  assert.match(err.message, /\[redacted\]/);
 });
 

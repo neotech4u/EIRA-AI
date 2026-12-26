@@ -134,3 +134,24 @@ test("makeSelectionChipId produces unique prefixed ids", () => {
     assert.match(id, /^sel-/);
   }
 });
+
+test("buildAskMessages preserves closing </source> tag when truncating to maxContextChars", () => {
+  const longSelection: ContextChip = {
+    ...selectionChip,
+    selectedText: "word ".repeat(250),
+  };
+  const built = buildAskMessages({
+    chips: [longSelection],
+    history: [],
+    question: "Summarize",
+    budget: {
+      maxContextChars: 550,
+      maxSelectionChars: 4000,
+      maxAbstractChars: 2500,
+      maxHistoryChars: 1000,
+      maxHistoryMessages: 12,
+    },
+  });
+  assert.equal(built.truncated, true);
+  assert.match(built.messages[0].content, /\[…\]\n<\/source>/);
+});

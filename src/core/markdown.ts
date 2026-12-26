@@ -9,9 +9,20 @@ export function escapeHtml(text: string): string {
 }
 
 function renderInline(text: string): string {
+  const codeSpans: string[] = [];
   let html = escapeHtml(text);
-  // Inline code first, so bold markers inside code are left alone.
-  html = html.replace(/`([^`\n]+)`/g, (_match, code: string) => `<code>${code}</code>`);
+  let marker = "@@EIRACODE";
+  while (html.includes(marker)) {
+    marker += "X";
+  }
+  const tokenPattern = new RegExp(`${marker}(\\d+)@@`, "g");
+  // Stash inline code spans before bold/link rules run so markers inside code
+  // stay verbatim.
+  html = html.replace(/`([^`\n]+)`/g, (_match, code: string) => {
+    const token = `${marker}${codeSpans.length}@@`;
+    codeSpans.push(`<code>${code}</code>`);
+    return token;
+  });
   html = html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/__([^_\n]+)__/g, "<strong>$1</strong>");
   // Only http(s) links are turned into anchors; everything else stays text.
@@ -20,6 +31,9 @@ function renderInline(text: string): string {
     (_match, label: string, url: string) =>
       `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`,
   );
+  html = html.replace(tokenPattern, (_match, index: string) => {
+    return codeSpans[Number(index)] ?? "";
+  });
   return html.replace(/\n/g, "<br>");
 }
 

@@ -14,7 +14,7 @@ import {
   readJsonBody,
   requestGet,
 } from "./http";
-import { readSSE } from "./sse";
+import { iterateSSE } from "./sse";
 import { extractJson } from "./json";
 import { networkError } from "./errors";
 
@@ -37,15 +37,23 @@ function splitMessages(messages: StreamRequest["messages"]): {
     .filter((message) => message.role === "system")
     .map((message) => message.content)
     .join("\n\n");
-  return {
-    system,
-    messages: messages
-      .filter((message) => message.role !== "system")
-      .map((message) => ({
-        role: message.role === "assistant" ? "assistant" : "user",
-        content: message.content,
-      })),
-  };
+  const normalized: Array<{ role: "user" | "assistant"; content: string }> = [];
+  for (const message of messages) {
+    if (message.role === "system") continue;
+    const role: "user" | "assistant" =
+      message.role === "assistant" ? "assistant" : "user";
+    if (normalized.length === 0 && role === "assistant") {
+      // Anthropic Messages API requires conversations to start with a user turn.
+      continue;
+    }
+    const previous = normalized[normalized.length - 1];
+    if (previous && previous.role === role) {
+      previous.content = `${previous.content}\n\n${message.content}`;
+    } else {
+      normalized.push({ role, content: message.content });
+    }
+  }
+  return { system, messages: normalized };
 }
 
 function textFromContent(content: unknown): string {
@@ -95,26 +103,27 @@ export class AnthropicProvider implements AIProvider {
     );
     await ensureOk(response, LABEL, this.config.apiKey);
 
-    const events: StreamEvent[] = [];
     let finished = false;
     let finishReason: string | undefined;
 
     try {
-      await readSSE(response, (message) => {
-        if (finished || message.data.trim() === "[DONE]") return;
+      for await (const message of iterateSSE(response)) {
+        if (finished || message.data.trim() === "[DONE]") break;
         let payload: Record<string, any>;
         try {
           payload = parseSseJson(message.data, LABEL);
         } catch {
-          return;
+          // Skip non-JSON keep-alive/comment payloads from gateways.
+          continue;
         }
         const type = payload.type ?? message.event;
         switch (type) {
           case "content_block_delta": {
             if (payload.delta?.type === "text_delta") {
-              const delta = typeof payload.delta.text === "string" ? payload.delta.text : "";
+              const delta =
+                typeof payload.delta.text === "string" ? payload.delta.text : "";
               if (delta) {
-                events.push({ type: "text", delta });
+                yield { type: "text", delta };
               }
             }
             break;
@@ -144,14 +153,12 @@ export class AnthropicProvider implements AIProvider {
           default:
             break;
         }
-      });
+        if (finished) break;
+      }
     } catch (error) {
-      throw networkError(LABEL, error);
+      throw networkError(LABEL, error, this.config.apiKey);
     }
 
-    for (const event of events) {
-      yield event;
-    }
     yield { type: "done", finishReason };
   }
 

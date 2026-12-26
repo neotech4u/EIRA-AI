@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readSSE, SSEDecoder, type SSEMessage } from "../../src/ai/sse";
+import { iterateSSE, readSSE, SSEDecoder, type SSEMessage } from "../../src/ai/sse";
 
 function streamResponse(chunks: string[]): Response {
   const encoder = new TextEncoder();
@@ -97,4 +97,27 @@ test("readSSE rejects a response without a body stream", async () => {
     () => readSSE(response, () => {}),
     /empty response stream/i,
   );
+});
+
+test("iterateSSE yields messages before stream ends and cancels on early exit", async () => {
+  let cancelled = false;
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      controller = ctrl;
+      ctrl.enqueue(encoder.encode("data: one\n\n"));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const iterator = iterateSSE(new Response(stream, { status: 200 }));
+  const first = await iterator.next();
+  assert.deepEqual(first.value, { data: "one" });
+  controller.enqueue(encoder.encode("data: two\n\n"));
+  const second = await iterator.next();
+  assert.deepEqual(second.value, { data: "two" });
+  await iterator.return(undefined);
+  assert.equal(cancelled, true);
 });

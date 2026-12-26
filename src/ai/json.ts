@@ -37,7 +37,7 @@ export function extractJson(text: string): unknown {
   }
   const firstBrace = trimmed.indexOf("{");
   const firstBracket = trimmed.indexOf("[");
-  let start = -1;
+  let start: number;
   if (firstBrace === -1) {
     start = firstBracket;
   } else if (firstBracket === -1) {
@@ -145,7 +145,6 @@ export function validateSchema(
   }
   if (schema.type) {
     const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-    const allowed = types.filter((type) => type !== "null");
     if (
       !types.some((type) => matchesType(value, type)) &&
       !(value === null && types.includes("null"))

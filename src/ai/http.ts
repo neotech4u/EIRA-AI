@@ -17,7 +17,7 @@ export async function postJson(
       signal,
     });
   } catch (error) {
-    throw networkError(providerLabel, error);
+    throw networkError(providerLabel, error, apiKey);
   }
 }
 
@@ -31,7 +31,7 @@ export async function requestGet(
   try {
     return await fetch(url, { method: "GET", headers, signal });
   } catch (error) {
-    throw networkError(providerLabel, error);
+    throw networkError(providerLabel, error, apiKey);
   }
 }
 
@@ -61,7 +61,7 @@ export async function readJsonBody(
   try {
     text = await response.text();
   } catch (error) {
-    throw networkError(providerLabel, error);
+    throw networkError(providerLabel, error, apiKey);
   }
   try {
     return JSON.parse(text) as Record<string, any>;

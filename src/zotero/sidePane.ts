@@ -192,8 +192,8 @@ export class SidePaneManager {
   ): void {
     const dock = this.ensureForWindow(win);
     if (!dock) return;
-    if (collapsed) {
-      this.persistWidth({ ...dock, collapsed: false });
+    if (collapsed && !dock.collapsed) {
+      this.persistWidth(dock);
     }
     this.applyCollapsed(dock, collapsed);
     if (options.persist !== false) {
@@ -234,7 +234,9 @@ export class SidePaneManager {
     const doc: Document | undefined = win?.document;
     const dock = this.docks.get(win);
     if (dock) {
-      this.persistWidth({ ...dock, collapsed: false });
+      if (!dock.collapsed) {
+        this.persistWidth(dock);
+      }
       try {
         if (dock.root) {
           unmountSidePanel(dock.root);

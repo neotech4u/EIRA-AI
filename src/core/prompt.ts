@@ -164,7 +164,13 @@ export function buildAskMessages(options: {
         sources.splice(index);
         break;
       }
-      block = truncateText(block, remaining);
+      const closingTag = "\n</source>";
+      if (block.endsWith(closingTag) && remaining > closingTag.length) {
+        const inner = block.slice(0, -closingTag.length);
+        block = `${truncateText(inner, remaining - closingTag.length)}${closingTag}`;
+      } else {
+        block = truncateText(block, remaining);
+      }
       truncated = true;
     }
     sourceBlocks.push(block);

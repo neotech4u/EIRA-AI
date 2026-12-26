@@ -61,3 +61,13 @@ test("renderMarkdown normalises Windows line endings", () => {
   assert.match(html, /<p>line one<br>line two<\/p>/);
   assert.match(html, /<p>paragraph two<\/p>/);
 });
+
+test("renderMarkdown keeps formatting markers inside inline code literal", () => {
+  const html = renderMarkdown(
+    "Use `**bold**`, `__under__`, and `[x](https://example.org)` with **real bold**.",
+  );
+  assert.match(html, /<code>\*\*bold\*\*<\/code>/);
+  assert.match(html, /<code>__under__<\/code>/);
+  assert.match(html, /<code>\[x\]\(https:\/\/example\.org\)<\/code>/);
+  assert.match(html, /<strong>real bold<\/strong>/);
+});

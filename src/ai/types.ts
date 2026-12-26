@@ -116,7 +116,7 @@ export function normalizeBaseUrl(baseUrl: string, provider: ProviderId): string 
   // Plain http would send the API key in clear text, so it is only accepted
   // for servers running on this computer (Ollama, LM Studio, vLLM, ...).
   if (/^http:\/\//i.test(value)) {
-    let hostname = "";
+    let hostname: string;
     try {
       hostname = new URL(value).hostname.toLowerCase();
     } catch {
