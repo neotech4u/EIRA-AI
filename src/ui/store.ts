@@ -308,25 +308,26 @@ class PanelStore {
     let config: ProviderConfig;
     let provider;
     let configTimedOut = false;
-    let configTimer: ReturnType<typeof setTimeout> | undefined;
+    const configTimer = setTimeout(() => {
+      configTimedOut = true;
+      this.sendPending = false;
+      this.set({
+        status:
+          "Loading saved provider settings timed out. The model request was not sent.",
+        notice:
+          "Restart Zotero and try again. If this continues, the saved Gemini key lookup is stuck.",
+      });
+    }, 15000);
     try {
-      const raw = await Promise.race([
-        loadProviderConfig(),
-        new Promise<never>((_resolve, reject) => {
-          configTimer = setTimeout(() => {
-            configTimedOut = true;
-            reject(new Error("Loading the saved provider settings took too long."));
-          }, 15000);
-        }),
-      ]);
+      const raw = await loadProviderConfig();
+      if (configTimedOut) return;
       config = validateProviderConfig(raw);
       provider = createProvider(config);
     } catch (error) {
+      if (configTimedOut) return;
       this.sendPending = false;
       this.set({
-        status: configTimedOut
-          ? "Loading the saved provider settings timed out. Restart Zotero and try again."
-          : friendlyError(error),
+        status: friendlyError(error),
         notice: "Open Settings to configure a provider, or choose Mock / demo to try the panel.",
       });
       return;
