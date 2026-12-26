@@ -1,16 +1,48 @@
-# EIRA AI
+<p align="center">
+  <img src="eira-icon.png" alt="EIRA AI logo" width="110" />
+</p>
 
-EIRA AI is a **Zotero 11** AI research workspace with a persistent side panel for reading, organizing, and discovering papers — shipped as a single `.xpi` with no backend, no accounts, and no telemetry.
+<h1 align="center">EIRA AI</h1>
+
+<p align="center">
+  A <strong>Zotero 11</strong> AI research workspace with a persistent side panel for reading, organizing, and discovering papers — shipped as a single <code>.xpi</code> with no backend, no accounts, and no telemetry.
+</p>
+
+<p align="center">
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#build--test">Build &amp; Test</a> ·
+  <a href="#compatibility--license">License</a>
+</p>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/a539a3af-ffc2-42d7-9bf3-f2a5bd4f9d9b" alt="EIRA AI in Zotero 11 — Screenshot 1" width="900" />
+</p>
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/0d56b790-70d7-45e6-a3b9-e213a31ba289" alt="EIRA AI Side Panel" width="320" />
+</p>
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/79c309fc-3218-4f58-821f-2b67bed853fc" alt="EIRA AI in Zotero 11 — Screenshot 2" width="900" />
+</p>
 
 ## Features
 
 ### Persistent Side Panel
+
 - **Always-available right dock** shared across library tabs and PDF reader tabs in each Zotero main window (stays outside `#tabs-deck`).
 - **Resizable & collapsible** with saved width and collapsed state, toggled from the **`✦`** button in the tabs toolbar.
 - **Animated EIRA AI companion** built from the EIRA robot icon that reacts to **idle**, **working** (Ask streaming, Organize classifying, or Discover searching), and **error** states, respecting `prefers-reduced-motion`.
 - Styled with Zotero light/dark theme variables.
 
 ### Ask (Read & Ask)
+
 - **PDF reader text selection:** Select text in a PDF and click **`✦ Ask AI`** in the official reader popup to attach the passage, page label, and parent paper metadata without auto-sending.
 - **Library context:** Attach selected items via **`＋ Add selected items`** or the **`Ask EIRA AI`** right-click context menu on library rows and item-pane rows (up to 6 removable context chips).
 - **Context preview:** Toggle **`What will be sent?`** to inspect the exact system prompt and fenced `<source>` blocks before submitting.
@@ -19,35 +51,39 @@ EIRA AI is a **Zotero 11** AI research workspace with a persistent side panel fo
 - Preserves your draft question when adding additional reader selections.
 
 ### Organize (Collections & Tags)
+
 - **Scan & classify:** **`Scan unfiled PDFs`** finds up to 15 unfiled regular items with PDF attachments, or use **`Organize selected`** for any chosen items. Runs serially with progress and **`Stop`**.
-- **Suggest-first workflow:** Defaults to **`Suggest only`** review mode; optional opt-in **`Auto-file high confidence`** applies automatically *only* to existing collections that meet your confidence threshold and lead margin over the alternative. **New collections are never created automatically.**
+- **Suggest-first workflow:** Defaults to **`Suggest only`** review mode; optional opt-in **`Auto-file high confidence`** applies automatically _only_ to existing collections that meet your confidence threshold and lead margin over the alternative. **New collections are never created automatically.**
 - **Code-enforced invariants:** Validates structured AI output against your live Zotero collection tree and rejects invented folder paths.
 - **Reusable tags:** Adds manual tags only (type `0`), reuses existing tag casing, deduplicates near-duplicates (case/space/hyphen/underscore), excludes generic words and years, and enforces your max-tag cap (1–6, default 3).
 - **Full control & Undo:** Pick a different folder from an inline dropdown, **`Accept`**, **`Create & Accept`** (when a new folder is suggested), or **`Dismiss`**. **`Recent changes`** lets you **`Undo`** filing and removes only tags EIRA AI added.
 - **New-item notice:** Watches added items via `Zotero.Notifier` and prompts you to review instead of making background API calls automatically.
 
 ### Discover (Literature Search & Import)
+
 - **Real scholarly databases:** Searches **OpenAlex**, **Crossref**, and **arXiv** directly (each toggleable in Settings), plus optional **Unpaywall** lookup for legal open-access PDFs when a contact email is set.
 - **Optional AI assistance:** Expands your question into concise search queries (gracefully falling back to your raw query) and optionally reranks up to 20 results with one-line relevance notes. **AI never invents papers** — only API-returned records can be imported.
 - **Deduplication & status badges:** Merges records by DOI/normalized title, flags papers **`In library`**, and displays source, **`OA PDF`**, and citation-count badges.
 - **Safe import:** Checks for library duplicates before creating an item, downloads only HTTPS open-access PDFs (40 MB limit, verified `%PDF-` magic header), falls back to metadata-only if no valid OA PDF is available, and provides **`Open ↗`** and **`Ask AI`** shortcuts.
 
 ### AI Providers & Settings
+
 Configure everything under **Edit → Settings → EIRA AI**:
 
-| Provider | API | Default Base URL |
-| --- | --- | --- |
-| **OpenAI** | Responses API (`/responses`) | `https://api.openai.com/v1` |
-| **OpenAI-compatible** | Chat Completions (`/chat/completions`) | `https://openrouter.ai/api/v1` (supports OpenRouter, Groq, Together, DeepSeek, LM Studio, Ollama, etc.) |
-| **Google Gemini** | `generateContent` / `streamGenerateContent` | `https://generativelanguage.googleapis.com/v1beta` |
-| **Anthropic Claude** | Messages API (`/messages`) | `https://api.anthropic.com/v1` |
-| **Mock / demo** | Local (no network, no API key) | — |
+| Provider              | API                                        | Default Base URL                                                                                     |
+| --------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| **OpenAI**            | Responses API (`/responses`)               | `https://api.openai.com/v1`                                                                          |
+| **OpenAI-compatible** | Chat Completions (`/chat/completions`)     | `https://openrouter.ai/api/v1` (supports OpenRouter, Groq, Together, DeepSeek, LM Studio, Ollama, …) |
+| **Google Gemini**     | `generateContent` / `streamGenerateContent` | `https://generativelanguage.googleapis.com/v1beta`                                                   |
+| **Anthropic Claude**  | Messages API (`/messages`)                 | `https://api.anthropic.com/v1`                                                                       |
+| **Mock / demo**       | Local (no network, no API key)             | —                                                                                                    |
 
 - **Provider resilience:** Plain `fetch` adapters with no vendor SDKs; Gemini includes automatic fallback from stalled SSE streams to non-streaming `:generateContent`, leading `models/` normalization, and clear `MAX_TOKENS`/safety errors. Anthropic normalizes leading-assistant and consecutive same-role turns.
 - **Settings controls:** Provider, base URL, model ID, API key save/clear, **`Test connection`**, max output tokens, Organize mode/threshold/max tags, Discover contact email, and database toggles.
 - **Zotero 11 compatibility:** Sandbox-safe timers (`Timer.sys.mjs`), cross-realm Web globals (`AbortController`, `DOMException`, `fetch`, etc.), lazy item data loading (`loadDataType`), and live settings sync across the preferences and main-window bundles.
 
 ### Privacy & Security
+
 - **Direct-to-provider:** No backend server, no accounts, no telemetry.
 - **Secure key storage:** API keys are stored in Zotero's Login Manager via async APIs (never in preferences, logs, or chat messages) and redacted from error messages.
 - **Transport safety:** Requires `https://`; plain `http://` is permitted only for local servers (`localhost`, `127.0.0.1`, `[::1]`, `::1`).
@@ -84,8 +120,4 @@ Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/
 ## Compatibility & License
 
 - **Target:** Zotero 11 (`11.0`–`11.*`)
-- **License:** AGPL-3.0-or-later
-
-## Screenshots
-
-<img width="1366" height="730" alt="Screenshot EiRA1" src="https://github.com/user-attachments/assets/a539a3af-ffc2-42d7-9bf3-f2a5bd4f9d9b" /><img width="299" height="653" alt="Screenshot EiRA2" src="https://github.com/user-attachments/assets/0d56b790-70d7-45e6-a3b9-e213a31ba289" /><img width="1366" height="730" alt="Screenshot EiRA1" src="https://github.com/user-attachments/assets/79c309fc-3218-4f58-821f-2b67bed853fc" />
+- **License:** [AGPL-3.0-or-later](LICENSE)
