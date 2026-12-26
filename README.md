@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="eira-icon.png" alt="EIRA AI logo" width="110" />
+  <img src="eira-icon-transparent.png" alt="EIRA AI logo" width="120" />
 </p>
 
 <h1 align="center">EIRA AI</h1>
