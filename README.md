@@ -60,7 +60,7 @@ Configure everything under **Edit → Settings → EIRA AI**:
 2. In Zotero 11, open **Tools → Plugins → gear menu → Install Plugin From File…** and select `eira-ai.xpi`.
 3. Open **Edit → Settings → EIRA AI** to choose a provider (or select **Mock / demo** to try the interface without an API key).
 
-> **Tip for Gemini users:** Use a fast model ID such as `gemini-2.5-flash` (or `gemini-2.5-flash-lite`) and set **Maximum output tokens** to `2048`–`4096` so thinking models have enough room to finish their answer.
+> **Tip for Gemini users:** Use a fast model ID such as `gemini-3.5-flash` (or `gemini-2.5-flash-lite`) and set **Maximum output tokens** to `2048`–`4096` so thinking models have enough room to finish their answer.
 
 ## Build & Test
 
