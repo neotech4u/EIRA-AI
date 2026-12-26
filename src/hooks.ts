@@ -51,6 +51,9 @@ async function onMainWindowLoad(win: any): Promise<void> {
     return;
   }
   try {
+    win.MozXULElement?.insertFTLIfNeeded(
+      `${config.addonRef}-addon.ftl`,
+    );
     sidePane.ensureForWindow(win);
   } catch (error) {
     // A Zotero markup change must never break the window itself.
