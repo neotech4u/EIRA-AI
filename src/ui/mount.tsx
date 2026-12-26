@@ -122,7 +122,9 @@ function renderMarkdownInto(
   markdown: string,
 ): void {
   const html = renderMarkdown(markdown);
-  const Parser = (doc.defaultView as any)?.DOMParser ?? DOMParser;
+  const Parser =
+    (doc.defaultView as any)?.DOMParser ??
+    (typeof DOMParser === "function" ? DOMParser : undefined);
   if (typeof Parser === "function") {
     const parsed = new Parser().parseFromString(html, "text/html") as Document;
     const fragment = doc.createDocumentFragment();

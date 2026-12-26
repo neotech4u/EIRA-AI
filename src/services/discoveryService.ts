@@ -10,6 +10,10 @@ import {
 } from "../core/discover";
 import { getPref } from "../utils/prefs";
 import {
+  createAbortController,
+  type AbortControllerLike,
+} from "../utils/runtime";
+import {
   buildLibraryIndex,
   importDiscoveredPaper,
 } from "../zotero/importer";
@@ -45,7 +49,7 @@ class DiscoveryService {
   };
 
   private listeners = new Set<() => void>();
-  private abortController: AbortController | null = null;
+  private abortController: AbortControllerLike | null = null;
 
   getSnapshot = (): DiscoveryState => this.state;
 
@@ -95,7 +99,7 @@ class DiscoveryService {
       return;
     }
 
-    const controller = new AbortController();
+    const controller = createAbortController();
     this.abortController = controller;
     this.set({
       busy: true,

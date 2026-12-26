@@ -22,8 +22,9 @@ async function startup({ rootURI }, reason) {
   const ctx = { rootURI };
   ctx._globalThis = ctx;
 
-  // Ensure standard timers exist in the Zotero 11 bootstrap sandbox so async
-  // timeouts and Mock streaming never throw ReferenceError: setTimeout.
+  // Ensure standard timers and Web globals exist in the Zotero 11 bootstrap
+  // sandbox so async timeouts, AbortController, fetch, and Mock streaming never
+  // throw ReferenceError.
   if (typeof ctx.setTimeout !== "function") {
     try {
       const { setTimeout, clearTimeout } = ChromeUtils.importESModule(
@@ -34,6 +35,33 @@ async function startup({ rootURI }, reason) {
     } catch (error) {
       Zotero.debug(`[ZRCopilot] Could not load Timer.sys.mjs: ${String(error)}`);
     }
+  }
+  try {
+    const win = Zotero.getMainWindow?.();
+    if (win) {
+      for (const name of [
+        "AbortController",
+        "AbortSignal",
+        "DOMException",
+        "DOMParser",
+        "Headers",
+        "Request",
+        "Response",
+        "TextDecoder",
+        "TextEncoder",
+        "URL",
+        "URLSearchParams",
+      ]) {
+        if (ctx[name] === undefined && win[name] !== undefined) {
+          ctx[name] = win[name];
+        }
+      }
+      if (typeof ctx.fetch !== "function" && typeof win.fetch === "function") {
+        ctx.fetch = win.fetch.bind(win);
+      }
+    }
+  } catch (error) {
+    Zotero.debug(`[ZRCopilot] Could not copy Web globals: ${String(error)}`);
   }
 
   Services.scriptloader.loadSubScriptWithOptions(

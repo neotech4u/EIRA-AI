@@ -22,6 +22,10 @@ import {
   getSelectedProvider,
   loadProviderConfig,
 } from "../zotero/providerConfig";
+import {
+  createAbortController,
+  type AbortControllerLike,
+} from "../utils/runtime";
 import { cancelTimeout, scheduleTimeout } from "../utils/timers";
 
 export type PanelTab = "ask" | "organize" | "discover";
@@ -82,7 +86,7 @@ class PanelStore {
   };
 
   private listeners = new Set<() => void>();
-  private abortController: AbortController | null = null;
+  private abortController: AbortControllerLike | null = null;
   private sendPending = false;
   private readonly maxChips = 6;
 
@@ -362,7 +366,14 @@ class PanelStore {
       content: "",
       createdAt: Date.now(),
     };
-    const controller = new AbortController();
+    let controller: AbortControllerLike;
+    try {
+      controller = createAbortController();
+    } catch (error) {
+      this.sendPending = false;
+      this.set({ status: friendlyError(error) });
+      return;
+    }
     this.abortController = controller;
     this.set({
       messages: [...this.state.messages, userMessage, assistantMessage],

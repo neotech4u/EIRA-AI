@@ -12,6 +12,10 @@ import {
 import type { PaperBrief } from "../core/prompt";
 import { getPref, setPref } from "../utils/prefs";
 import {
+  createAbortController,
+  type AbortControllerLike,
+} from "../utils/runtime";
+import {
   addItemToCollection,
   createCollectionByPath,
   listUserCollections,
@@ -116,7 +120,7 @@ class OrganizerService {
   };
 
   private listeners = new Set<() => void>();
-  private abortController: AbortController | null = null;
+  private abortController: AbortControllerLike | null = null;
   private processedKeys = new Set<string>();
   private notifierID: number | string | null = null;
 
@@ -352,7 +356,7 @@ class OrganizerService {
       listExistingLibraryTags(120),
     ]);
 
-    const controller = new AbortController();
+    const controller = createAbortController();
     this.abortController = controller;
     let completed = 0;
 

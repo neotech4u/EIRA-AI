@@ -2,6 +2,7 @@ import { config } from "../package.json";
 import { discoveryService } from "./services/discoveryService";
 import { organizerService } from "./services/organizerService";
 import { panelStore } from "./ui/store";
+import { installWebGlobals } from "./utils/runtime";
 import { registerReaderSelectionPopup } from "./zotero/selectionPopup";
 import { sidePane } from "./zotero/sidePane";
 import { registerPrefsPane } from "./zotero/prefsPane";
@@ -18,6 +19,8 @@ async function onStartup(): Promise<void> {
     Zotero.unlockPromise,
     Zotero.uiReadyPromise,
   ]);
+
+  installWebGlobals();
 
   // The preference pane and reader popup rely on official Zotero APIs. Their
   // failure must not prevent the side panel from loading, so each step is
@@ -59,6 +62,7 @@ async function onMainWindowLoad(win: any): Promise<void> {
   if (!win?.document) {
     return;
   }
+  installWebGlobals(win);
   try {
     win.MozXULElement?.insertFTLIfNeeded(`${config.addonRef}-addon.ftl`);
     sidePane.ensureForWindow(win);
