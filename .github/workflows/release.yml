@@ -129,7 +129,7 @@ jobs:
           fi
           TMPDIR="$(mktemp -d)"
           trap 'rm -rf "$TMPDIR"' EXIT
-          gh release download "$TAG" --pattern "eira-ai.xpi" --dir "$TMPDIR"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "eira-ai.xpi" --dir "$TMPDIR"
           SHA512="$(sha512sum "$TMPDIR/eira-ai.xpi" | awk '{print $1}')"
           cat > "$TMPDIR/${UPDATE_NAME}" <<EOF
           {
@@ -152,5 +152,5 @@ jobs:
             }
           }
           EOF
-          gh release upload release "$TMPDIR/${UPDATE_NAME}" --clobber
+          gh release upload release "$TMPDIR/${UPDATE_NAME}" --repo "$GITHUB_REPOSITORY" --clobber
 
