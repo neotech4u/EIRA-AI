@@ -48,7 +48,8 @@
 - **Library context:** Attach selected items via **`＋ Add selected items`** or the **`Ask EIRA AI`** right-click context menu on library rows and item-pane rows (up to 6 removable context chips).
 - **Context preview:** Toggle **`What will be sent?`** to inspect the exact system prompt and fenced `<source>` blocks before submitting.
 - **Real-time streaming & safe Markdown:** Streams provider responses incrementally and renders Markdown safely via `DOMParser` with a strict tag/attribute allowlist (inline code spans are protected from bold/link formatting).
-- **Controls:** Stop mid-stream, **`↻ Retry`** failed/stopped replies, **`New chat`**, and **`Save as note`** (saves as a child note of the attached paper, or as a standalone note).
+- **Controls & quick actions:** One-click prompt chips (*Explain*, *Summarize*, *Key findings*, *Define terms*, *Critique methodology*) appear above the composer when context is attached. Stop mid-stream, **`↻ Retry`** failed/stopped replies, start **`New chat`**, and use per-message **`Copy`** (`Copied ✓`) and **`Save as note`** buttons on every completed assistant response (saves as a child note of the attached paper, or as a standalone note).
+- **Persistent chat history:** Saves Ask threads locally in your Zotero profile (`eira-ai/conversations/*.json`, up to 50 threads) so conversations survive restarts. Open the **`◷`** History drawer in the header to switch between saved threads or delete them.
 - Preserves your draft question when adding additional reader selections.
 
 ### Organize (Collections & Tags)
@@ -81,7 +82,7 @@ Configure everything under **Edit → Settings → EIRA AI**:
 
 - **Provider resilience:** Plain `fetch` adapters with no vendor SDKs; Gemini includes automatic fallback from stalled SSE streams to non-streaming `:generateContent`, leading `models/` normalization, and clear `MAX_TOKENS`/safety errors. Anthropic normalizes leading-assistant and consecutive same-role turns.
 - **Settings controls:** Provider, base URL, model ID, API key save/clear, **`Test connection`**, max output tokens, Organize mode/threshold/max tags, Discover contact email, and database toggles.
-- **Zotero 11 compatibility:** Sandbox-safe timers (`Timer.sys.mjs`), cross-realm Web globals (`AbortController`, `DOMException`, `fetch`, etc.), lazy item data loading (`loadDataType`), and live settings sync across the preferences and main-window bundles.
+- **Zotero 11 compatibility:** Sandbox-safe timers (`Timer.sys.mjs`), cross-realm Web globals (`AbortController`, `DOMException`, `fetch`, etc.), lazy item data loading (`loadDataType`), live settings sync across the preferences and main-window bundles, and automatic in-app updates via `update.json`.
 
 ### Privacy & Security
 
@@ -97,11 +98,11 @@ Planned features we aim to bring in future releases:
 
 ### Quick Wins
 
-- [ ] **Persistent chat history:** Save Ask threads locally in the Zotero profile (`eira-ai/conversations/*.json`) with a thread switcher and delete controls so conversations survive restarts.
-- [ ] **Quick-action chips in Ask:** One-click prompts (*Explain*, *Summarize*, *Key findings*, *Define terms*, *Critique methodology*) right above the composer when a PDF passage is attached.
-- [ ] **Per-message actions:** **Copy** and **Save as note** buttons on every assistant response (not just the latest reply).
+- [x] **Persistent chat history:** Save Ask threads locally in the Zotero profile (`eira-ai/conversations/*.json`) with a thread switcher and delete controls so conversations survive restarts.
+- [x] **Quick-action chips in Ask:** One-click prompts (*Explain*, *Summarize*, *Key findings*, *Define terms*, *Critique methodology*) right above the composer when a PDF passage is attached.
+- [x] **Per-message actions:** **Copy** and **Save as note** buttons on every assistant response (not just the latest reply).
 - [ ] **Live model picker in Settings:** A **Fetch models** button using each provider's `/models` endpoint so users can pick models instead of typing exact IDs manually.
-- [ ] **In-app auto-updates (`update.json`):** Publish `update.json` to a `release` tag in [`.github/workflows/release.yml`](.github/workflows/release.yml) so Zotero 11 notifies users of new releases automatically.
+- [x] **In-app auto-updates (`update.json`):** Publish `update.json` to a `release` tag in [`.github/workflows/release.yml`](.github/workflows/release.yml) so Zotero 11 notifies users of new releases automatically.
 
 ### Deeper Research Workflows
 
@@ -148,7 +149,7 @@ The installable XPI is generated at:
 .scaffold/build/eira-ai.xpi
 ```
 
-Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which runs the unit tests, builds `eira-ai.xpi`, and attaches it to the corresponding GitHub Release.
+Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which runs the unit tests, builds `eira-ai.xpi`, attaches it to the corresponding GitHub Release, and updates the Zotero auto-update manifest (`update.json` / `update-beta.json`) on the `release` tag.
 
 ## Compatibility & License
 

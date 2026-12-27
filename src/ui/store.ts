@@ -6,11 +6,25 @@ import {
   type ProviderConfig,
 } from "../ai";
 import {
+  deriveConversationTitle,
+  makeConversationId,
+  trimConversationMessages,
+  type ConversationRecord,
+  type ConversationSummary,
+} from "../core/conversation";
+import {
   buildAskMessages,
   makeSelectionChipId,
   type ContextChip,
   type PaperBrief,
 } from "../core/prompt";
+import { copyTextToClipboard } from "../zotero/clipboard";
+import {
+  deleteConversation as deleteStoredConversation,
+  listConversations,
+  loadConversation,
+  saveConversation,
+} from "../zotero/historyStore";
 import {
   getSelectedItemsSnapshot,
   lookupByAttachmentID,
@@ -42,6 +56,9 @@ export interface UiMessage {
 
 export interface PanelState {
   activeTab: PanelTab;
+  activeConversationId: string;
+  conversations: ConversationSummary[];
+  historyOpen: boolean;
   chips: ContextChip[];
   messages: UiMessage[];
   draft: string;
@@ -73,6 +90,9 @@ function emptyPaper(): PaperBrief {
 class PanelStore {
   private state: PanelState = {
     activeTab: "ask",
+    activeConversationId: makeConversationId(),
+    conversations: [],
+    historyOpen: false,
     chips: [],
     messages: [],
     draft: "",
@@ -88,6 +108,7 @@ class PanelStore {
   private listeners = new Set<() => void>();
   private abortController: AbortControllerLike | null = null;
   private sendPending = false;
+  private activeConversationCreatedAt = Date.now();
   private readonly maxChips = 6;
 
   getSnapshot = (): PanelState => this.state;
@@ -453,6 +474,7 @@ class PanelStore {
       }
       this.sendPending = false;
       this.set({ isStreaming: false });
+      void this.persistCurrentConversation();
     }
   }
 
@@ -464,13 +486,114 @@ class PanelStore {
     });
   }
 
+  async initHistory(): Promise<void> {
+    const conversations = await listConversations();
+    this.set({ conversations });
+  }
+
+  toggleHistory(): void {
+    const nextOpen = !this.state.historyOpen;
+    this.set({ historyOpen: nextOpen });
+    if (nextOpen) {
+      void this.initHistory();
+    }
+  }
+
+  closeHistory(): void {
+    if (this.state.historyOpen) {
+      this.set({ historyOpen: false });
+    }
+  }
+
+  async persistCurrentConversation(): Promise<void> {
+    if (!this.state.messages.length) return;
+    const now = Date.now();
+    const record: ConversationRecord = {
+      version: 1,
+      id: this.state.activeConversationId,
+      title: deriveConversationTitle(this.state.messages, this.state.chips),
+      createdAt: this.activeConversationCreatedAt,
+      updatedAt: now,
+      messages: trimConversationMessages(this.state.messages),
+      chips: this.state.chips,
+    };
+    const conversations = await saveConversation(record);
+    if (conversations.length) {
+      this.set({ conversations });
+    }
+  }
+
+  async openConversation(id: string): Promise<void> {
+    if (this.state.isStreaming) {
+      this.stop();
+    }
+    const record = await loadConversation(id);
+    if (!record) {
+      this.set({ status: "Could not load that saved conversation." });
+      return;
+    }
+    this.activeConversationCreatedAt = record.createdAt;
+    this.set({
+      activeTab: "ask",
+      activeConversationId: record.id,
+      messages: record.messages,
+      chips: record.chips,
+      draft: "",
+      status: null,
+      notice: null,
+      lastSavedNote: null,
+      contextPreview: false,
+      historyOpen: false,
+    });
+  }
+
+  async deleteConversation(id: string): Promise<void> {
+    const conversations = await deleteStoredConversation(id);
+    if (id === this.state.activeConversationId) {
+      this.activeConversationCreatedAt = Date.now();
+      this.set({
+        conversations,
+        activeConversationId: makeConversationId(),
+        messages: [],
+        chips: [],
+        draft: "",
+        status: null,
+        notice: null,
+        lastSavedNote: null,
+        contextPreview: false,
+      });
+    } else {
+      this.set({ conversations });
+    }
+  }
+
+  async runQuickAction(prompt: string): Promise<void> {
+    if (this.state.isStreaming || this.sendPending) return;
+    const trimmed = prompt.trim();
+    if (!trimmed) return;
+    this.set({ draft: trimmed, historyOpen: false });
+    await this.send();
+  }
+
+  async copyMessage(messageId: string): Promise<boolean> {
+    const message = this.state.messages.find((item) => item.id === messageId);
+    if (!message || !message.content.trim()) return false;
+    const ok = await copyTextToClipboard(message.content);
+    if (!ok) {
+      this.set({ status: "Could not copy to clipboard." });
+    }
+    return ok;
+  }
+
   stop(): void {
     this.abortController?.abort();
   }
 
   newChat(): void {
     this.abortController?.abort();
+    this.activeConversationCreatedAt = Date.now();
     this.set({
+      activeConversationId: makeConversationId(),
       messages: [],
       draft: "",
       chips: [],
@@ -478,6 +601,7 @@ class PanelStore {
       notice: null,
       lastSavedNote: null,
       contextPreview: false,
+      historyOpen: false,
     });
   }
 
@@ -496,18 +620,16 @@ class PanelStore {
     await this.send();
   }
 
-  async saveLastAnswer(): Promise<void> {
+  async saveMessageAsNote(messageId: string): Promise<void> {
     const messages = this.state.messages;
-    let assistantIndex = -1;
-    for (let index = messages.length - 1; index >= 0; index--) {
-      const message = messages[index];
-      if (message.role === "assistant") {
-        if (!message.error && !message.stopped && message.content.trim()) {
-          assistantIndex = index;
-        }
-        break;
-      }
-    }
+    const assistantIndex = messages.findIndex(
+      (message) =>
+        message.id === messageId &&
+        message.role === "assistant" &&
+        !message.error &&
+        !message.stopped &&
+        message.content.trim().length > 0,
+    );
     if (assistantIndex === -1) {
       this.set({ status: "There is no completed answer to save yet." });
       return;
@@ -536,6 +658,25 @@ class PanelStore {
     } catch (error) {
       this.set({ status: `Could not save note: ${friendlyError(error)}` });
     }
+  }
+
+  async saveLastAnswer(): Promise<void> {
+    const messages = this.state.messages;
+    let targetId = "";
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const message = messages[index];
+      if (message.role === "assistant") {
+        if (!message.error && !message.stopped && message.content.trim()) {
+          targetId = message.id;
+        }
+        break;
+      }
+    }
+    if (!targetId) {
+      this.set({ status: "There is no completed answer to save yet." });
+      return;
+    }
+    await this.saveMessageAsNote(targetId);
   }
 
   /** Used after import of a paper from Discover or any future organizer flow. */

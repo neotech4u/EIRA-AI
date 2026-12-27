@@ -62,11 +62,31 @@ jobs:
           - SHA-256 (\`eira-ai.xpi\`): \`${HASH}\`
           EOF
           )"
+          if [ "${TAG#*-}" != "$TAG" ]; then
+            LATEST_FLAG="--prerelease"
+            UPDATE_NAME="update-beta.json"
+          else
+            LATEST_FLAG="--latest"
+            UPDATE_NAME="update.json"
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" .scaffold/build/eira-ai.xpi --clobber
           else
             gh release create "$TAG" .scaffold/build/eira-ai.xpi \
               --title "EIRA AI ${TAG}" \
               --notes "$NOTES" \
-              --latest
+              "$LATEST_FLAG"
+          fi
+          UPDATE_FILE=".scaffold/build/${UPDATE_NAME}"
+          if [ -f "$UPDATE_FILE" ]; then
+            if ! gh release view release >/dev/null 2>&1; then
+              gh release create release \
+                --target "$TAG" \
+                --title "Auto-update Manifests" \
+                --notes "Hosted Zotero 11 update manifests (\`update.json\` / \`update-beta.json\`)." \
+                --latest=false
+            fi
+            gh release upload release "$UPDATE_FILE" --clobber
+          else
+            echo "::warning::Update manifest not found at ${UPDATE_FILE}"
           fi

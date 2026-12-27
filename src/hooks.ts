@@ -49,6 +49,12 @@ async function onStartup(): Promise<void> {
     log("Could not register organizer notifier", error);
   }
 
+  try {
+    await panelStore.initHistory();
+  } catch (error) {
+    log("Could not load chat history", error);
+  }
+
   const windows = Zotero.getMainWindows() as any[];
   for (const win of windows) {
     await onMainWindowLoad(win);

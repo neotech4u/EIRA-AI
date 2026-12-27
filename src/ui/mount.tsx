@@ -1,9 +1,11 @@
 import { config } from "../../package.json";
 import { PREF_PANE_ID } from "../constants";
+import { QUICK_ACTIONS } from "../core/conversation";
 import { renderMarkdown } from "../core/markdown";
 import { buildAskMessages } from "../core/prompt";
 import { discoveryService } from "../services/discoveryService";
 import { organizerService } from "../services/organizerService";
+import { cancelTimeout, scheduleTimeout } from "../utils/timers";
 import { panelStore, type PanelState, type PanelTab } from "./store";
 
 interface Mount {
@@ -14,6 +16,8 @@ interface Mount {
 interface MessageRow {
   row: HTMLElement;
   body: HTMLElement;
+  actionsRow?: HTMLElement;
+  copyTimer?: ReturnType<typeof scheduleTimeout>;
   renderedKey: string;
 }
 
@@ -138,6 +142,18 @@ function renderMarkdownInto(
   target.textContent = markdown;
 }
 
+function formatRelativeTime(timestamp: number): string {
+  const diffMs = Math.max(0, Date.now() - timestamp);
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 30) return `${diffDays}d ago`;
+  return new Date(timestamp).toLocaleDateString();
+}
+
 function createMessageRow(
   doc: Document,
   message: PanelState["messages"][number],
@@ -157,28 +173,71 @@ function createMessageRow(
     }
     body = makeElement(doc, "div", "zrcopilot-user-bubble");
     row.append(body);
-  } else {
-    const assistant = makeElement(doc, "div", "zrcopilot-assistant");
-    assistant.append(
-      makeElement(doc, "div", "zrcopilot-assistant-avatar", "✦"),
-    );
-    body = makeElement(doc, "div", "zrcopilot-assistant-body");
-    assistant.append(body);
-    row.append(assistant);
+    return { row, body, renderedKey: "" };
   }
-  return { row, body, renderedKey: "" };
+
+  const assistant = makeElement(doc, "div", "zrcopilot-assistant");
+  assistant.append(
+    makeElement(doc, "div", "zrcopilot-assistant-avatar", "✦"),
+  );
+  const contentCol = makeElement(doc, "div", "zrcopilot-assistant-col");
+  body = makeElement(doc, "div", "zrcopilot-assistant-body");
+
+  const actionsRow = makeElement(doc, "div", "zrcopilot-message-actions");
+  actionsRow.hidden = true;
+  const entry: MessageRow = { row, body, actionsRow, renderedKey: "" };
+
+  const copyBtn = makeButton(
+    doc,
+    "Copy",
+    "zrcopilot-msg-action",
+    () => {
+      void panelStore.copyMessage(message.id).then((ok) => {
+        if (!ok) return;
+        copyBtn.textContent = "Copied ✓";
+        cancelTimeout(entry.copyTimer ?? null);
+        entry.copyTimer = scheduleTimeout(() => {
+          copyBtn.textContent = "Copy";
+          entry.copyTimer = null;
+        }, 1500);
+      });
+    },
+    "Copy response to clipboard",
+  );
+  const saveBtn = makeButton(
+    doc,
+    "Save as note",
+    "zrcopilot-msg-action",
+    () => void panelStore.saveMessageAsNote(message.id),
+    "Save this response as a Zotero note",
+  );
+  actionsRow.append(copyBtn, saveBtn);
+  contentCol.append(body, actionsRow);
+  assistant.append(contentCol);
+  row.append(assistant);
+  return entry;
 }
 
 function updateMessageRow(
   doc: Document,
   entry: MessageRow,
   message: PanelState["messages"][number],
+  isStreamingThisMessage: boolean,
 ): void {
   const className = `zrcopilot-message zrcopilot-message-${message.role}${
     message.error ? " zrcopilot-message-error" : ""
   }`;
   if (entry.row.className !== className) {
     entry.row.className = className;
+  }
+  if (entry.actionsRow) {
+    const canAct =
+      message.role === "assistant" &&
+      !isStreamingThisMessage &&
+      !message.error &&
+      !message.stopped &&
+      message.content.trim().length > 0;
+    entry.actionsRow.hidden = !canAct;
   }
   const key = `${message.role}:${message.error ? 1 : 0}:${message.stopped ? 1 : 0}:${message.content}`;
   if (entry.renderedKey === key) return;
@@ -248,7 +307,22 @@ export function mountSidePanel(
   brand.append(companion, brandText);
 
   const actions = makeElement(doc, "div", "zrcopilot-header-actions");
+  const historyButton = makeButton(
+    doc,
+    "◷",
+    "zrcopilot-icon-button",
+    () => {
+      if (!panelStore.getSnapshot().historyOpen) {
+        panelStore.setActiveTab("ask");
+      }
+      panelStore.toggleHistory();
+    },
+    "Chat history",
+  );
+  historyButton.setAttribute("aria-label", "Chat history");
+  historyButton.setAttribute("aria-expanded", "false");
   actions.append(
+    historyButton,
     makeButton(
       doc,
       "⚙",
@@ -288,6 +362,21 @@ export function mountSidePanel(
 
   // ── ASK VIEW ─────────────────────────────────────────────────────────────
   const askView = makeElement(doc, "div", "zrcopilot-ask");
+  const historyDrawer = makeElement(doc, "div", "zrcopilot-history-drawer");
+  historyDrawer.hidden = true;
+  const historyHeader = makeElement(doc, "div", "zrcopilot-history-header");
+  historyHeader.append(
+    makeElement(doc, "span", "zrcopilot-section-title", "Saved chats"),
+    makeButton(
+      doc,
+      "＋ New",
+      "zrcopilot-link-button",
+      () => panelStore.newChat(),
+      "Start a new chat",
+    ),
+  );
+  const historyList = makeElement(doc, "div", "zrcopilot-history-list");
+  historyDrawer.append(historyHeader, historyList);
   const messages = makeElement(doc, "div", "zrcopilot-messages");
   const empty = makeElement(doc, "div", "zrcopilot-empty");
   empty.append(
@@ -316,6 +405,21 @@ export function mountSidePanel(
   preview.append(previewPre);
 
   const composer = makeElement(doc, "div", "zrcopilot-composer");
+  const quickActionsRow = makeElement(doc, "div", "zrcopilot-quick-actions");
+  quickActionsRow.hidden = true;
+  const quickActionButtons: HTMLButtonElement[] = QUICK_ACTIONS.map(
+    (action) => {
+      const btn = makeButton(
+        doc,
+        action.label,
+        "zrcopilot-quick-chip",
+        () => void panelStore.runQuickAction(action.prompt),
+        action.prompt,
+      );
+      quickActionsRow.append(btn);
+      return btn;
+    },
+  );
   const toolRow = makeElement(doc, "div", "zrcopilot-composer-tools");
   const addItemsButton = makeButton(
     doc,
@@ -397,23 +501,17 @@ export function mountSidePanel(
     "zrcopilot-link-button",
     () => void panelStore.retryLast(),
   );
-  const saveButton = makeButton(
-    doc,
-    "Save as note",
-    "zrcopilot-link-button",
-    () => void panelStore.saveLastAnswer(),
-  );
   const newChatButton = makeButton(
     doc,
     "New chat",
     "zrcopilot-link-button",
     () => panelStore.newChat(),
   );
-  footerActions.append(retryButton, saveButton, newChatButton);
+  footerActions.append(retryButton, newChatButton);
   footer.append(footerActions);
 
-  composer.append(chips, preview, toolRow, inputRow, footer);
-  askView.append(messages, empty, status, composer);
+  composer.append(chips, preview, quickActionsRow, toolRow, inputRow, footer);
+  askView.append(historyDrawer, messages, empty, status, composer);
 
   // ── ORGANIZE VIEW ────────────────────────────────────────────────────────
   const organizeView = makeElement(doc, "div", "zrcopilot-feature-view");
@@ -523,8 +621,62 @@ export function mountSidePanel(
   container.replaceChildren(panel);
 
   const messageRows = new Map<string, MessageRow>();
+  let historyRenderKey = "";
+  let lastScrollKey = "";
 
   // ── RENDER HELPERS ───────────────────────────────────────────────────────
+  const renderHistory = (askState: PanelState) => {
+    historyDrawer.hidden = !askState.historyOpen;
+    const key = `${askState.historyOpen}:${askState.activeConversationId}:${askState.conversations
+      .map((c) => `${c.id}:${c.updatedAt}:${c.messageCount}:${c.title}`)
+      .join("|")}`;
+    if (key === historyRenderKey) return;
+    historyRenderKey = key;
+    if (!askState.historyOpen) return;
+
+    historyList.replaceChildren();
+    if (!askState.conversations.length) {
+      historyList.append(
+        makeElement(doc, "div", "zrcopilot-history-empty", "No saved chats yet."),
+      );
+      return;
+    }
+
+    for (const convo of askState.conversations) {
+      const isActive = convo.id === askState.activeConversationId;
+      const item = makeElement(
+        doc,
+        "div",
+        `zrcopilot-history-item${isActive ? " zrcopilot-history-item-active" : ""}`,
+      );
+      const openBtn = makeButton(
+        doc,
+        "",
+        "zrcopilot-history-open",
+        () => void panelStore.openConversation(convo.id),
+        convo.title,
+      );
+      openBtn.append(
+        makeElement(doc, "span", "zrcopilot-history-item-title", convo.title),
+        makeElement(
+          doc,
+          "span",
+          "zrcopilot-history-item-meta",
+          `${convo.messageCount} msg · ${formatRelativeTime(convo.updatedAt)}`,
+        ),
+      );
+      const deleteBtn = makeButton(
+        doc,
+        "×",
+        "zrcopilot-history-item-delete",
+        () => void panelStore.deleteConversation(convo.id),
+        "Delete chat",
+      );
+      deleteBtn.setAttribute("aria-label", `Delete ${convo.title}`);
+      item.append(openBtn, deleteBtn);
+      historyList.append(item);
+    }
+  };
   const renderCompanion = (
     askState: PanelState,
     orgBusy: boolean,
@@ -1008,6 +1160,12 @@ export function mountSidePanel(
       button.classList.toggle("zrcopilot-tab-active", selected);
     }
 
+    historyButton.classList.toggle(
+      "zrcopilot-icon-button-active",
+      state.historyOpen,
+    );
+    historyButton.setAttribute("aria-expanded", String(state.historyOpen));
+
     if (state.activeTab === "organize") {
       renderOrganize();
       if (body.firstElementChild !== organizeView) {
@@ -1027,15 +1185,18 @@ export function mountSidePanel(
     if (body.firstElementChild !== askView) {
       body.replaceChildren(askView);
     }
+    renderHistory(state);
     empty.hidden = state.messages.length > 0 || state.chips.length > 0;
 
     const liveIds = new Set(state.messages.map((message) => message.id));
     for (const [id, entry] of messageRows) {
       if (!liveIds.has(id)) {
+        cancelTimeout(entry.copyTimer ?? null);
         entry.row.remove();
         messageRows.delete(id);
       }
     }
+    const lastMessage = state.messages[state.messages.length - 1];
     for (const message of state.messages) {
       let entry = messageRows.get(message.id);
       if (!entry) {
@@ -1043,9 +1204,15 @@ export function mountSidePanel(
         messageRows.set(message.id, entry);
         messages.append(entry.row);
       }
-      updateMessageRow(doc, entry, message);
+      const isStreamingThisMessage =
+        state.isStreaming && lastMessage?.id === message.id;
+      updateMessageRow(doc, entry, message, isStreamingThisMessage);
     }
-    messages.scrollTop = messages.scrollHeight;
+    const scrollKey = `${state.activeConversationId}:${state.messages.length}:${lastMessage?.content.length ?? 0}`;
+    if (scrollKey !== lastScrollKey) {
+      lastScrollKey = scrollKey;
+      messages.scrollTop = messages.scrollHeight;
+    }
 
     status.replaceChildren();
     for (const [text, kind] of [
@@ -1095,6 +1262,11 @@ export function mountSidePanel(
       chips.append(item);
     }
 
+    quickActionsRow.hidden = state.chips.length === 0;
+    for (const btn of quickActionButtons) {
+      btn.disabled = state.isStreaming || state.busyAddingContext;
+    }
+
     preview.hidden = !state.contextPreview;
     previewToggle.textContent = state.contextPreview
       ? "Hide preview"
@@ -1119,24 +1291,11 @@ export function mountSidePanel(
     sendButton.classList.toggle("zrcopilot-button-danger", state.isStreaming);
     sendButton.disabled = !state.isStreaming && !state.draft.trim();
 
-    const lastMessage = state.messages[state.messages.length - 1];
     const canRetry =
       !state.isStreaming &&
       lastMessage?.role === "assistant" &&
       Boolean(lastMessage.error || lastMessage.stopped);
-    const lastAssistant = [...state.messages]
-      .reverse()
-      .find((message) => message.role === "assistant");
-    const canSave =
-      !state.isStreaming &&
-      Boolean(
-        lastAssistant &&
-          !lastAssistant.error &&
-          !lastAssistant.stopped &&
-          lastAssistant.content.trim(),
-      );
     retryButton.hidden = !canRetry;
-    saveButton.hidden = !canSave;
     newChatButton.hidden = state.messages.length === 0 || state.isStreaming;
   };
 
@@ -1151,7 +1310,13 @@ export function mountSidePanel(
   };
   mounts.set(container, {
     unsubscribe,
-    dispose: () => container.replaceChildren(),
+    dispose: () => {
+      for (const entry of messageRows.values()) {
+        cancelTimeout(entry.copyTimer ?? null);
+      }
+      messageRows.clear();
+      container.replaceChildren();
+    },
   });
   void panelStore.refreshProviderLabel();
 }
