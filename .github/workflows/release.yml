@@ -80,8 +80,9 @@ jobs:
           UPDATE_FILE=".scaffold/build/${UPDATE_NAME}"
           if [ -f "$UPDATE_FILE" ]; then
             if ! gh release view release >/dev/null 2>&1; then
+              TARGET_SHA="$(git rev-parse HEAD)"
               gh release create release \
-                --target "$TAG" \
+                --target "$TARGET_SHA" \
                 --title "Auto-update Manifests" \
                 --notes "Hosted Zotero 11 update manifests (\`update.json\` / \`update-beta.json\`)." \
                 --latest=false
