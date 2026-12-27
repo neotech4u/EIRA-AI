@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import { companionService } from "../services/companionService";
 import { mountSidePanel, unmountSidePanel } from "../ui/mount";
 import { getPref, setPref } from "../utils/prefs";
 
@@ -196,6 +197,9 @@ export class SidePaneManager {
       this.persistWidth(dock);
     }
     this.applyCollapsed(dock, collapsed);
+    if (!collapsed) {
+      companionService.notifyActivity();
+    }
     if (options.persist !== false) {
       setPref("panelCollapsed", collapsed);
     }

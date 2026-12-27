@@ -128,6 +128,7 @@ Planned features we aim to bring in future releases:
 
 1. Download `eira-ai.xpi` from [GitHub Releases](https://github.com/neotech4u/EIRA-AI/releases):
    - **Stable (recommended):** [EIRA AI `v0.1.20`](https://github.com/neotech4u/EIRA-AI/releases/tag/v0.1.20) — verified in Zotero 11; includes persistent chat history, quick-action chips, per-message Copy/Save, auto-updates, and the transparent EIRA companion beside quick actions ([direct download](https://github.com/neotech4u/EIRA-AI/releases/download/v0.1.20/eira-ai.xpi))
+   - **Beta (pre-release):** [EIRA AI `v0.1.21-beta.1`](https://github.com/neotech4u/EIRA-AI/releases/tag/v0.1.21-beta.1) — adds centralized 9-state companion reactions and per-state illustrated poses ([direct download](https://github.com/neotech4u/EIRA-AI/releases/download/v0.1.21-beta.1/eira-ai.xpi))
    - **Previous stable:** [EIRA AI `v0.1.18`](https://github.com/neotech4u/EIRA-AI/releases/tag/v0.1.18) ([direct download](https://github.com/neotech4u/EIRA-AI/releases/download/v0.1.18/eira-ai.xpi))
 2. In Zotero 11, open **Tools → Plugins → gear menu → Install Plugin From File…** and select `eira-ai.xpi`.
 3. Open **Edit → Settings → EIRA AI** to choose a provider (or select **Mock / demo** to try the interface without an API key).

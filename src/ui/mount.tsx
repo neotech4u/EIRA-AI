@@ -3,6 +3,7 @@ import { PREF_PANE_ID } from "../constants";
 import { QUICK_ACTIONS } from "../core/conversation";
 import { renderMarkdown } from "../core/markdown";
 import { buildAskMessages } from "../core/prompt";
+import { companionService } from "../services/companionService";
 import { discoveryService } from "../services/discoveryService";
 import { organizerService } from "../services/organizerService";
 import { cancelTimeout, scheduleTimeout } from "../utils/timers";
@@ -628,9 +629,22 @@ export function mountSidePanel(
   companionImg.alt = "";
   companionImg.width = 56;
   companionImg.height = 62;
-  companionBot.append(companionImg);
+  const eyeLeft = makeElement(
+    doc,
+    "span",
+    "zrcopilot-companion-eye zrcopilot-companion-eye-left",
+  );
+  const eyeRight = makeElement(
+    doc,
+    "span",
+    "zrcopilot-companion-eye zrcopilot-companion-eye-right",
+  );
+  companionBot.append(companionImg, eyeLeft, eyeRight);
+  const companionBadge = makeElement(doc, "span", "zrcopilot-companion-badge");
+  companionBadge.setAttribute("aria-hidden", "true");
+  companionBadge.hidden = true;
   const companionOrbit = makeElement(doc, "span", "zrcopilot-companion-orbit");
-  companion.append(companionGlow, companionBot, companionOrbit);
+  companion.append(companionGlow, companionBot, companionBadge, companionOrbit);
 
   const companionStatus = makeElement(
     doc,
@@ -644,6 +658,7 @@ export function mountSidePanel(
     "▾",
     "zrcopilot-icon-button zrcopilot-companion-toggle",
     () => {
+      companionService.notifyActivity();
       companionMinimized = !companionMinimized;
       companionDock.classList.toggle(
         "zrcopilot-companion-dock-minimized",
@@ -727,45 +742,49 @@ export function mountSidePanel(
       historyList.append(item);
     }
   };
-  const renderCompanion = (
-    askState: PanelState,
-    orgBusy: boolean,
-    discBusy: boolean,
-    orgError: string | null,
-    discError: string | null,
-  ) => {
-    const busy = askState.isStreaming || orgBusy || discBusy;
-    const lastAssistant = [...askState.messages]
-      .reverse()
-      .find((m) => m.role === "assistant");
-    const hasError =
-      !busy && Boolean(lastAssistant?.error || orgError || discError);
-    const mood = busy ? "thinking" : hasError ? "error" : "idle";
+  const BADGE_GLYPHS: Record<string, string> = {
+    book: "▤",
+    dots: "•••",
+    spark: "✦",
+    layers: "≡",
+    search: "⌕",
+    check: "✓",
+    alert: "!",
+    zzz: "z",
+  };
+
+  let renderedBadge = "";
+  let renderedAsset = "companion.png";
+  const renderCompanion = () => {
+    const { state: mood, meta } = companionService.getSnapshot();
     const nextClass = `zrcopilot-companion zrcopilot-companion-${mood}`;
     if (companion.className !== nextClass) {
       companion.className = nextClass;
     }
-    const label =
-      mood === "thinking"
-        ? "EIRA AI is working"
-        : mood === "error"
-          ? "EIRA AI needs attention"
-          : "EIRA AI companion";
-    const statusText =
-      mood === "thinking"
-        ? "Working…"
-        : mood === "error"
-          ? "Needs attention"
-          : "Ready";
-    if (companionStatus.textContent !== statusText) {
-      companionStatus.textContent = statusText;
+    if (meta.asset !== renderedAsset) {
+      renderedAsset = meta.asset;
+      companionImg.src = `chrome://${config.addonRef}/content/icons/${meta.asset}`;
+    }
+    if (companionStatus.textContent !== meta.statusText) {
+      companionStatus.textContent = meta.statusText;
     }
     companionDock.classList.toggle(
       "zrcopilot-companion-dock-error",
       mood === "error",
     );
-    companion.setAttribute("aria-label", label);
-    companion.title = label;
+    companionDock.classList.toggle(
+      "zrcopilot-companion-dock-success",
+      mood === "success",
+    );
+    if (meta.badge !== renderedBadge) {
+      renderedBadge = meta.badge;
+      const glyph = BADGE_GLYPHS[meta.badge] ?? "";
+      companionBadge.textContent = glyph;
+      companionBadge.dataset.badge = meta.badge;
+      companionBadge.hidden = !glyph;
+    }
+    companion.setAttribute("aria-label", meta.ariaLabel);
+    companion.title = meta.ariaLabel;
   };
 
   const renderOrganize = () => {
@@ -1206,16 +1225,7 @@ export function mountSidePanel(
 
   const render = () => {
     const state = panelStore.getSnapshot();
-    const orgState = organizerService.getSnapshot();
-    const discState = discoveryService.getSnapshot();
-
-    renderCompanion(
-      state,
-      orgState.busy,
-      discState.busy,
-      orgState.error,
-      discState.error,
-    );
+    renderCompanion();
 
     for (const [tab, button] of tabButtons) {
       const selected = state.activeTab === tab;
@@ -1372,14 +1382,20 @@ export function mountSidePanel(
     newChatButton.hidden = state.messages.length === 0 || state.isStreaming;
   };
 
+  companionService.init();
   render();
+  const onPanelActivity = () => companionService.notifyActivity();
+  panel.addEventListener("pointerdown", onPanelActivity);
   const unsubPanel = panelStore.subscribe(render);
   const unsubOrg = organizerService.subscribe(render);
   const unsubDisc = discoveryService.subscribe(render);
+  const unsubCompanion = companionService.subscribe(render);
   const unsubscribe = () => {
+    panel.removeEventListener("pointerdown", onPanelActivity);
     unsubPanel();
     unsubOrg();
     unsubDisc();
+    unsubCompanion();
   };
   mounts.set(container, {
     unsubscribe,

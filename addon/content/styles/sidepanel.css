@@ -231,7 +231,8 @@
   border-radius: 50%;
   background: radial-gradient(circle, rgba(0, 204, 255, 0.34), transparent 72%);
   filter: blur(8px);
-  animation: zrcopilot-companion-glow 2.8s ease-in-out infinite;
+  animation: zrcopilot-companion-glow 3.4s ease-in-out infinite;
+  transition: background 0.3s ease, opacity 0.3s ease;
   pointer-events: none;
 }
 
@@ -239,17 +240,167 @@
   display: none;
 }
 
+/* Subtle blinking eyelid overlays matched precisely to companion.png visor */
+
+.zrcopilot-companion-eye {
+  position: absolute;
+  z-index: 3;
+  top: 29.8%;
+  height: 17.6%;
+  border-radius: 50%;
+  background: #03131f;
+  box-shadow: 0 0 2px #02101a;
+  transform-origin: center center;
+  transform: scaleY(0);
+  pointer-events: none;
+  transition: transform 0.25s ease;
+}
+
+.zrcopilot-companion-eye-left {
+  left: 29.5%;
+  width: 14.6%;
+}
+
+.zrcopilot-companion-eye-right {
+  left: 59%;
+  width: 15%;
+}
+
+/* Subtle corner micro-badge for active states */
+
+.zrcopilot-companion-badge {
+  position: absolute;
+  z-index: 5;
+  left: -3px;
+  bottom: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--zrc-accent);
+  background: color-mix(in srgb, var(--zrc-bg) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--zrc-accent) 40%, var(--zrc-border));
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.zrcopilot-companion-badge[data-badge="dots"] {
+  font-size: 7px;
+  letter-spacing: 0.5px;
+  animation: zrcopilot-companion-badge-pulse 1.4s ease-in-out infinite;
+}
+
+.zrcopilot-companion-badge[data-badge="check"] {
+  color: var(--zrc-success);
+  border-color: color-mix(in srgb, var(--zrc-success) 55%, transparent);
+  background: var(--zrc-success-soft);
+}
+
+.zrcopilot-companion-badge[data-badge="alert"] {
+  color: var(--zrc-danger);
+  border-color: color-mix(in srgb, var(--zrc-danger) 55%, transparent);
+  background: var(--zrc-danger-soft);
+}
+
+.zrcopilot-companion-badge[data-badge="zzz"] {
+  color: var(--zrc-fg-faint);
+  border-color: var(--zrc-border);
+  font-style: italic;
+  animation: zrcopilot-companion-zzz 3.2s ease-in-out infinite;
+}
+
+.zrcopilot-companion-dock-success .zrcopilot-companion-status {
+  color: var(--zrc-success);
+}
+
+/* ── 9 centralized companion states ──────────────────────────────────────── */
+
+/* 1. Idle: gentle breathing float + occasional blink */
+.zrcopilot-companion-idle .zrcopilot-companion-bot {
+  animation: zrcopilot-companion-float 3.6s ease-in-out infinite;
+}
+
+.zrcopilot-companion-idle .zrcopilot-companion-eye {
+  animation: zrcopilot-companion-blink 5.8s ease-in-out infinite;
+}
+
+/* 2. Reading: calm side-to-side scan sway + relaxed blink */
+.zrcopilot-companion-reading .zrcopilot-companion-bot {
+  animation: zrcopilot-companion-read 4.4s ease-in-out infinite;
+}
+
+.zrcopilot-companion-reading .zrcopilot-companion-glow {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.34), transparent 72%);
+  animation-duration: 4.2s;
+}
+
+/* 3. Thinking: thoughtful slight tilt + slower deep glow */
 .zrcopilot-companion-thinking .zrcopilot-companion-bot {
-  animation:
-    zrcopilot-companion-float 1.15s ease-in-out infinite,
-    zrcopilot-companion-think 0.8s ease-in-out infinite;
+  animation: zrcopilot-companion-think-tilt 2.4s ease-in-out infinite;
 }
 
 .zrcopilot-companion-thinking .zrcopilot-companion-glow {
-  animation-duration: 0.8s;
-  background: radial-gradient(circle, rgba(0, 212, 255, 0.55), transparent 72%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.4), transparent 72%);
+  animation-duration: 1.8s;
 }
 
+/* 4. Working: steady focused bob + bright crisp cyan focus pulse */
+.zrcopilot-companion-working .zrcopilot-companion-bot {
+  animation: zrcopilot-companion-work 1.2s ease-in-out infinite;
+}
+
+.zrcopilot-companion-working .zrcopilot-companion-image {
+  filter: drop-shadow(0 2px 7px rgba(0, 200, 255, 0.5)) brightness(1.06) saturate(1.12);
+}
+
+.zrcopilot-companion-working .zrcopilot-companion-glow {
+  background: radial-gradient(circle, rgba(0, 212, 255, 0.56), transparent 72%);
+  animation-duration: 0.95s;
+}
+
+/* 5. Organizing: deliberate left-center-right tidy sway */
+.zrcopilot-companion-organizing .zrcopilot-companion-bot {
+  animation: zrcopilot-companion-organize 2.2s ease-in-out infinite;
+}
+
+.zrcopilot-companion-organizing .zrcopilot-companion-glow {
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.44), transparent 72%);
+  animation-duration: 1.6s;
+}
+
+/* 6. Discovering: curious search look-left/look-right drift */
+.zrcopilot-companion-discovering .zrcopilot-companion-bot {
+  animation: zrcopilot-companion-discover 2.6s ease-in-out infinite;
+}
+
+.zrcopilot-companion-discovering .zrcopilot-companion-glow {
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.42), transparent 72%);
+  animation-duration: 1.7s;
+}
+
+/* 7. Success: brief gentle lift + soft emerald glow */
+.zrcopilot-companion-success .zrcopilot-companion-bot {
+  animation: zrcopilot-companion-success 0.7s ease-out 1;
+}
+
+.zrcopilot-companion-success .zrcopilot-companion-image {
+  filter: drop-shadow(0 2px 7px rgba(16, 185, 129, 0.55));
+}
+
+.zrcopilot-companion-success .zrcopilot-companion-glow {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.42), transparent 72%);
+  animation: none;
+  opacity: 0.9;
+}
+
+/* 8. Error: gentle brief horizontal wiggle + warm red halo */
 .zrcopilot-companion-error .zrcopilot-companion-bot {
   animation: zrcopilot-companion-wiggle 0.45s ease-in-out 2;
 }
@@ -260,6 +411,20 @@
 
 .zrcopilot-companion-error .zrcopilot-companion-glow {
   background: radial-gradient(circle, rgba(255, 92, 92, 0.42), transparent 72%);
+}
+
+/* 9. Sleeping: calm resting breath + dim glow (uses illustrated > < sleeping pose) */
+.zrcopilot-companion-sleeping .zrcopilot-companion-bot {
+  animation: zrcopilot-companion-sleep 5.2s ease-in-out infinite;
+}
+
+.zrcopilot-companion-sleeping .zrcopilot-companion-image {
+  filter: drop-shadow(0 1px 3px rgba(0, 140, 180, 0.16)) brightness(0.95);
+}
+
+.zrcopilot-companion-sleeping .zrcopilot-companion-glow {
+  animation: none;
+  opacity: 0.22;
 }
 
 /* Minimized companion badge */
@@ -284,6 +449,7 @@
   height: 27px;
 }
 
+.zrcopilot-companion-dock-minimized .zrcopilot-companion-badge,
 .zrcopilot-companion-dock-minimized .zrcopilot-companion-status {
   display: none;
 }
@@ -313,14 +479,63 @@
   }
 }
 
+/* Keyframes (calm, low-frequency, GPU-composited transforms/opacity) */
+
 @keyframes zrcopilot-companion-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1.8px) scale(1.015); }
+}
+
+@keyframes zrcopilot-companion-blink {
+  0%, 92%, 100% { transform: scaleY(0); }
+  95% { transform: scaleY(0.95); }
+  97.5% { transform: scaleY(0); }
+}
+
+@keyframes zrcopilot-companion-read {
+  0%, 100% { transform: translate(0, 0) rotate(-0.8deg); }
+  25% { transform: translate(1.1px, -0.8px) rotate(1deg); }
+  50% { transform: translate(0, -1.2px) rotate(0.4deg); }
+  75% { transform: translate(-1.1px, -0.8px) rotate(-1.2deg); }
+}
+
+@keyframes zrcopilot-companion-think-tilt {
+  0%, 100% { transform: translateY(0) rotate(-2.8deg); }
+  50% { transform: translateY(-1.8px) rotate(1.6deg); }
+}
+
+@keyframes zrcopilot-companion-work {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
+  50% { transform: translateY(-2.2px); }
+}
+
+@keyframes zrcopilot-companion-organize {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  25% { transform: translateX(-1.5px) rotate(-2deg); }
+  50% { transform: translateX(0) rotate(0) translateY(-1px); }
+  75% { transform: translateX(1.5px) rotate(2deg); }
+}
+
+@keyframes zrcopilot-companion-discover {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  30% { transform: translate(-1.8px, -1px) rotate(-2.4deg); }
+  70% { transform: translate(1.8px, -1px) rotate(2.4deg); }
+}
+
+@keyframes zrcopilot-companion-success {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-3px) scale(1.045); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes zrcopilot-companion-sleep {
+  0%, 100% { transform: translateY(1px) scaleY(0.985); }
+  50% { transform: translateY(2px) scaleY(1); }
 }
 
 @keyframes zrcopilot-companion-glow {
-  0%, 100% { opacity: 0.45; transform: scale(0.88); }
-  50% { opacity: 0.95; transform: scale(1.08); }
+  0%, 100% { opacity: 0.45; transform: scale(0.9); }
+  50% { opacity: 0.92; transform: scale(1.08); }
 }
 
 @keyframes zrcopilot-companion-orbit {
@@ -335,15 +550,33 @@
 
 @keyframes zrcopilot-companion-wiggle {
   0%, 100% { transform: translateX(0) rotate(0); }
-  35% { transform: translateX(-1px) rotate(-4deg); }
-  70% { transform: translateX(1px) rotate(4deg); }
+  35% { transform: translateX(-1.5px) rotate(-3.5deg); }
+  70% { transform: translateX(1.5px) rotate(3.5deg); }
+}
+
+@keyframes zrcopilot-companion-badge-pulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+@keyframes zrcopilot-companion-zzz {
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  50% { transform: translateY(-2px); opacity: 0.95; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .zrcopilot-companion-bot,
   .zrcopilot-companion-glow,
-  .zrcopilot-companion-orbit {
+  .zrcopilot-companion-orbit,
+  .zrcopilot-companion-eye,
+  .zrcopilot-companion-badge {
     animation: none !important;
+    transition: none !important;
+  }
+
+  .zrcopilot-companion-idle .zrcopilot-companion-eye,
+  .zrcopilot-companion-reading .zrcopilot-companion-eye {
+    transform: scaleY(0);
   }
 }
 

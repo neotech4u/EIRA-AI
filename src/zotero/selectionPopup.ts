@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import { companionService } from "../services/companionService";
 import { SidePaneManager } from "./sidePane";
 import { panelStore } from "../ui/store";
 
@@ -51,6 +52,7 @@ export function registerReaderSelectionPopup(sidePane: SidePaneManager): void {
         } catch {
           // Not critical.
         }
+        companionService.notifyReaderSelection();
         void panelStore.addReaderSelection({
           attachmentID,
           selectedText,

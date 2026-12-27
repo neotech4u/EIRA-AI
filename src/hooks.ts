@@ -1,4 +1,5 @@
 import { config } from "../package.json";
+import { companionService } from "./services/companionService";
 import { discoveryService } from "./services/discoveryService";
 import { organizerService } from "./services/organizerService";
 import { panelStore } from "./ui/store";
@@ -55,6 +56,13 @@ async function onStartup(): Promise<void> {
     log("Could not load chat history", error);
   }
 
+  try {
+    companionService.init();
+    companionService.registerTabObserver();
+  } catch (error) {
+    log("Could not start companion service", error);
+  }
+
   const windows = Zotero.getMainWindows() as any[];
   for (const win of windows) {
     await onMainWindowLoad(win);
@@ -72,6 +80,7 @@ async function onMainWindowLoad(win: any): Promise<void> {
   try {
     win.MozXULElement?.insertFTLIfNeeded(`${config.addonRef}-addon.ftl`);
     sidePane.ensureForWindow(win);
+    companionService.registerTabObserver();
   } catch (error) {
     // A Zotero markup change must never break the window itself.
     log("Could not inject side panel into main window", error);
@@ -92,6 +101,7 @@ function onPrefsChanged(): void {
 }
 
 async function onShutdown(): Promise<void> {
+  companionService.dispose();
   organizerService.unregisterNotifier();
   organizerService.cancel();
   discoveryService.cancel();
