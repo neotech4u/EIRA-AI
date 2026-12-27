@@ -25,4 +25,5 @@ export const PREF_UI_IDS = {
   discoverOpenAlex: `${config.addonRef}-discover-openalex`,
   discoverCrossref: `${config.addonRef}-discover-crossref`,
   discoverArxiv: `${config.addonRef}-discover-arxiv`,
+  quietMode: `${config.addonRef}-quiet-mode`,
 } as const;

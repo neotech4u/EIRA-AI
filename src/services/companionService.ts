@@ -2,11 +2,15 @@ import {
   COMPANION_META,
   COMPANION_TIMINGS,
   createInitialCompanionSignals,
+  pickCompanionMessage,
   resolveCompanionState,
+  shouldShowCompanionMessage,
+  type CompanionMessageCategory,
   type CompanionMeta,
   type CompanionSignals,
   type CompanionState,
 } from "../core/companion";
+import { getPref } from "../utils/prefs";
 import { cancelTimeout, scheduleTimeout } from "../utils/timers";
 import { discoveryService } from "./discoveryService";
 import { organizerService } from "./organizerService";
@@ -16,25 +20,37 @@ export interface CompanionSnapshot {
   state: CompanionState;
   meta: CompanionMeta;
   signals: CompanionSignals;
+  message: string | null;
+  quietMode: boolean;
 }
 
 type TimerHandle = ReturnType<typeof scheduleTimeout>;
 
 /**
  * Centralized event-driven controller for the EIRA companion.
- * Derives state from existing Ask/Organize/Discover stores plus Zotero reader
- * tab and note-save events, ensuring async errors/aborts never trap the
- * companion in a busy state.
+ * Derives state and restrained local-only speech messages from existing
+ * Ask/Organize/Discover stores plus Zotero reader tab and panel events.
  */
 class CompanionService {
   private signals: CompanionSignals = createInitialCompanionSignals();
   private state: CompanionState = "idle";
+  private message: string | null = null;
+  private quietMode = false;
+  private sessionStarted = false;
   private listeners = new Set<() => void>();
   private storeUnsubs: Array<() => void> = [];
   private transientTimer: TimerHandle = null;
   private selectionTimer: TimerHandle = null;
   private sleepTimer: TimerHandle = null;
+  private messageTimer: TimerHandle = null;
   private tabCleanup: (() => void) | null = null;
+
+  private lastMessageByCategory: Partial<
+    Record<CompanionMessageCategory, string>
+  > = {};
+  private lastShownAtByCategory: Partial<
+    Record<CompanionMessageCategory, number>
+  > = {};
 
   // Track previous store flags to detect genuine transitions (completion vs abort/idle).
   private prevAskStreaming = false;
@@ -53,6 +69,8 @@ class CompanionService {
     state: this.state,
     meta: COMPANION_META[this.state],
     signals: { ...this.signals },
+    message: this.message,
+    quietMode: this.quietMode,
   });
 
   subscribe = (listener: () => void): (() => void) => {
@@ -79,6 +97,7 @@ class CompanionService {
     this.prevDiscImporting = discInit.importingIds.length;
     this.prevDiscError = discInit.error;
 
+    this.quietMode = this.readQuietMode();
     this.storeUnsubs.push(
       panelStore.subscribe(() => this.syncFromAsk()),
       organizerService.subscribe(() => this.syncFromOrganize()),
@@ -86,6 +105,26 @@ class CompanionService {
     );
     this.recompute();
     this.resetSleepTimer();
+  }
+
+  private readQuietMode(): boolean {
+    try {
+      return getPref("quietMode") === true;
+    } catch {
+      return false;
+    }
+  }
+
+  refreshPrefs(): void {
+    const next = this.readQuietMode();
+    if (next === this.quietMode) return;
+    this.quietMode = next;
+    if (next && this.message) {
+      // Immediately clear active automatic speech bubbles when Quiet Mode turns on.
+      this.dismissMessage();
+      return;
+    }
+    this.emit();
   }
 
   /** Attach Zotero tab-selection tracking to detect PDF/reader tabs. */
@@ -168,14 +207,89 @@ class CompanionService {
 
   setReading(isReading: boolean): void {
     if (this.signals.isReading === isReading) return;
+    const wasSleeping = this.signals.isSleeping;
     this.signals.isReading = isReading;
     if (isReading) {
       this.signals.isSleeping = false;
       this.clearSleepTimer();
+      this.showMessage(wasSleeping ? "returnIdle" : "openPaper");
     } else {
       this.resetSleepTimer();
     }
     this.recompute();
+  }
+
+  /** Called when the user opens or expands the EIRA side panel. */
+  notifyPanelOpened(): void {
+    const wasSleeping = this.signals.isSleeping;
+    this.signals.isSleeping = false;
+    this.resetSleepTimer();
+    if (wasSleeping) {
+      this.showMessage("returnIdle");
+    } else {
+      this.showMessage("welcome");
+    }
+    this.recompute();
+  }
+
+  /** Called when the user clicks the companion directly (never interrupts AI work). */
+  handleClick(): void {
+    const wasSleeping = this.signals.isSleeping;
+    this.signals.isSleeping = false;
+    this.resetSleepTimer();
+    const busy =
+      this.signals.isThinking ||
+      this.signals.isWorking ||
+      this.signals.isOrganizing ||
+      this.signals.isDiscovering;
+    if (busy) {
+      this.showMessage("clickBusy", { manual: true });
+    } else if (wasSleeping) {
+      this.showMessage("returnIdle", { manual: true });
+    } else {
+      this.showMessage("clickIdle", { manual: true });
+    }
+    this.recompute();
+  }
+
+  dismissMessage(): void {
+    cancelTimeout(this.messageTimer);
+    this.messageTimer = null;
+    if (this.message !== null) {
+      this.message = null;
+      this.emit();
+    }
+  }
+
+  private showMessage(
+    category: CompanionMessageCategory,
+    options: { manual?: boolean } = {},
+  ): void {
+    const now = Date.now();
+    if (
+      !shouldShowCompanionMessage(category, {
+        quietMode: this.quietMode,
+        manual: Boolean(options.manual),
+        now,
+        lastShownAtByCategory: this.lastShownAtByCategory,
+      })
+    ) {
+      return;
+    }
+    const text = pickCompanionMessage(category, this.lastMessageByCategory);
+    if (!text) return;
+    this.lastMessageByCategory[category] = text;
+    this.lastShownAtByCategory[category] = now;
+    this.message = text;
+    cancelTimeout(this.messageTimer);
+    this.messageTimer = scheduleTimeout(() => {
+      this.messageTimer = null;
+      if (this.message === text) {
+        this.message = null;
+        this.emit();
+      }
+    }, COMPANION_TIMINGS.messageMs);
+    this.emit();
   }
 
   /** Called when the user selects text in a PDF and sends it to EIRA. */
@@ -189,6 +303,7 @@ class CompanionService {
       this.signals.isSelectingText = false;
       this.recompute();
     }, COMPANION_TIMINGS.selectionThinkingMs);
+    this.showMessage("selectPassage");
     this.recompute();
     this.resetSleepTimer();
   }
@@ -196,6 +311,7 @@ class CompanionService {
   /** Called after saving an answer as a Zotero note succeeds. */
   notifyNoteSaved(): void {
     this.triggerTransient("success");
+    this.showMessage("noteSaved");
   }
 
   /** Called on genuine user/panel activity to wake EIRA from sleeping. */
@@ -204,6 +320,7 @@ class CompanionService {
     this.signals.isSleeping = false;
     this.resetSleepTimer();
     if (wasSleeping) {
+      this.showMessage("returnIdle");
       this.recompute();
     }
   }
@@ -278,8 +395,9 @@ class CompanionService {
       snap.draft !== this.prevDraft ||
       snap.activeTab !== this.prevActiveTab ||
       snap.chips.length !== this.prevChipsLen;
-    if (userInteracted) {
+    if (userInteracted && this.signals.isSleeping) {
       this.signals.isSleeping = false;
+      this.showMessage("returnIdle");
     }
 
     this.signals.isAddingContext = snap.busyAddingContext;
@@ -289,15 +407,23 @@ class CompanionService {
     if (snap.isStreaming && !this.prevAskStreaming) {
       this.signals.isSleeping = false;
       this.clearTransient();
+      if (!this.sessionStarted) {
+        this.sessionStarted = true;
+        this.showMessage("sessionStart");
+      } else {
+        this.showMessage("startAsk");
+      }
     } else if (!snap.isStreaming && this.prevAskStreaming) {
       if (last?.role === "assistant") {
         if (last.error) {
           this.triggerTransient("error");
+          this.showMessage("error");
         } else if (last.stopped) {
           // Interrupted/stopped cleanly returns to reading or idle.
           this.clearTransient();
         } else if (last.content.trim().length > 0) {
           this.triggerTransient("success");
+          this.showMessage("completeAnswer");
         }
       }
     } else if (
@@ -305,6 +431,7 @@ class CompanionService {
       snap.lastSavedNote !== this.prevLastSavedNote
     ) {
       this.triggerTransient("success");
+      this.showMessage("noteSaved");
     }
 
     this.prevAskStreaming = snap.isStreaming;
@@ -327,14 +454,18 @@ class CompanionService {
     if (snap.busy && !this.prevOrgBusy) {
       this.signals.isSleeping = false;
       this.clearTransient();
+      this.sessionStarted = true;
+      this.showMessage("organizing");
     } else if (!snap.busy && this.prevOrgBusy) {
       if (snap.error) {
         this.triggerTransient("error");
+        this.showMessage("error");
       } else if (snap.status) {
         this.triggerTransient("success");
       }
     } else if (snap.error && snap.error !== this.prevOrgError) {
       this.triggerTransient("error");
+      this.showMessage("error");
     } else if (snap.history.length > this.prevOrgHistoryLen) {
       this.triggerTransient("success");
     }
@@ -356,14 +487,18 @@ class CompanionService {
     if (busy && !wasBusy) {
       this.signals.isSleeping = false;
       this.clearTransient();
+      this.sessionStarted = true;
+      this.showMessage("discovering");
     } else if (!busy && wasBusy) {
       if (snap.error) {
         this.triggerTransient("error");
+        this.showMessage("error");
       } else if (snap.status && snap.status !== "Search cancelled.") {
         this.triggerTransient("success");
       }
     } else if (snap.error && snap.error !== this.prevDiscError) {
       this.triggerTransient("error");
+      this.showMessage("error");
     }
 
     this.prevDiscBusy = snap.busy;
@@ -378,6 +513,10 @@ class CompanionService {
     const next = resolveCompanionState(this.signals);
     if (next === this.state) return;
     this.state = next;
+    this.emit();
+  }
+
+  private emit(): void {
     for (const listener of [...this.listeners]) {
       try {
         listener();
@@ -392,6 +531,8 @@ class CompanionService {
     this.clearTransient();
     cancelTimeout(this.selectionTimer);
     this.selectionTimer = null;
+    cancelTimeout(this.messageTimer);
+    this.messageTimer = null;
     this.clearSleepTimer();
     this.unregisterTabObserver();
     for (const unsub of this.storeUnsubs) {
@@ -413,6 +554,10 @@ class CompanionService {
     this.prevDiscBusy = false;
     this.prevDiscImporting = 0;
     this.prevDiscError = null;
+    this.lastMessageByCategory = {};
+    this.lastShownAtByCategory = {};
+    this.sessionStarted = false;
+    this.message = null;
     this.signals = createInitialCompanionSignals();
     this.state = "idle";
   }

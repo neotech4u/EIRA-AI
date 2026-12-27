@@ -197,6 +197,93 @@
   align-items: center;
   justify-content: center;
   background: transparent;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.zrcopilot-companion:focus-visible {
+  outline: 2px solid var(--zrc-accent);
+  outline-offset: 2px;
+}
+
+/* Compact speech bubble above companion (click to dismiss) */
+
+.zrcopilot-companion-bubble {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 8;
+  width: max-content;
+  max-width: 196px;
+  padding: 6px 9px;
+  border-radius: 9px 9px 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--zrc-accent) 32%, var(--zrc-border-strong));
+  background: color-mix(in srgb, var(--zrc-bg-raised) 96%, transparent);
+  color: var(--zrc-fg);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  pointer-events: auto;
+  overflow-wrap: break-word;
+  animation: zrcopilot-companion-bubble-in 0.18s ease-out;
+}
+
+.zrcopilot-companion-bubble::after {
+  content: "";
+  position: absolute;
+  right: 22px;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: color-mix(in srgb, var(--zrc-bg-raised) 96%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--zrc-accent) 32%, var(--zrc-border-strong));
+  border-bottom: 1px solid color-mix(in srgb, var(--zrc-accent) 32%, var(--zrc-border-strong));
+  transform: rotate(45deg);
+}
+
+.zrcopilot-companion-bubble-ask {
+  right: 10px;
+  bottom: calc(100% + 6px);
+  max-width: min(210px, calc(100% - 20px));
+}
+
+.zrcopilot-companion-bubble-ask::after {
+  right: 26px;
+}
+
+.zrcopilot-companion-dock-error .zrcopilot-companion-bubble,
+.zrcopilot-companion-bubble-error {
+  border-color: color-mix(in srgb, var(--zrc-danger) 45%, var(--zrc-border));
+}
+
+.zrcopilot-companion-dock-error .zrcopilot-companion-bubble::after,
+.zrcopilot-companion-bubble-error::after {
+  border-right-color: color-mix(in srgb, var(--zrc-danger) 45%, var(--zrc-border));
+  border-bottom-color: color-mix(in srgb, var(--zrc-danger) 45%, var(--zrc-border));
+}
+
+.zrcopilot-companion-dock-success .zrcopilot-companion-bubble,
+.zrcopilot-companion-bubble-success {
+  border-color: color-mix(in srgb, var(--zrc-success) 45%, var(--zrc-border));
+}
+
+.zrcopilot-companion-dock-success .zrcopilot-companion-bubble::after,
+.zrcopilot-companion-bubble-success::after {
+  border-right-color: color-mix(in srgb, var(--zrc-success) 45%, var(--zrc-border));
+  border-bottom-color: color-mix(in srgb, var(--zrc-success) 45%, var(--zrc-border));
+}
+
+/* Quiet Mode: calm ambient movement while keeping essential active cues */
+
+.zrcopilot-companion-dock-quiet .zrcopilot-companion-idle .zrcopilot-companion-bot,
+.zrcopilot-companion-dock-quiet .zrcopilot-companion-idle .zrcopilot-companion-eye,
+.zrcopilot-companion-dock-quiet .zrcopilot-companion-reading .zrcopilot-companion-bot,
+.zrcopilot-companion-dock-quiet .zrcopilot-companion-sleeping .zrcopilot-companion-bot,
+.zrcopilot-companion-dock-quiet .zrcopilot-companion-glow {
+  animation: none;
 }
 
 .zrcopilot-companion-bot {
@@ -564,12 +651,18 @@
   50% { transform: translateY(-2px); opacity: 0.95; }
 }
 
+@keyframes zrcopilot-companion-bubble-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .zrcopilot-companion-bot,
   .zrcopilot-companion-glow,
   .zrcopilot-companion-orbit,
   .zrcopilot-companion-eye,
-  .zrcopilot-companion-badge {
+  .zrcopilot-companion-badge,
+  .zrcopilot-companion-bubble {
     animation: none !important;
     transition: none !important;
   }
@@ -1040,6 +1133,7 @@
 /* Composer */
 
 .zrcopilot-composer {
+  position: relative;
   flex: 0 0 auto;
   padding: 9px 10px 9px;
   border-top: 1px solid var(--zrc-border);

@@ -20,6 +20,7 @@ declare namespace _ZoteroTypes {
       "discoverUseOpenAlex": boolean;
       "discoverUseCrossref": boolean;
       "discoverUseArxiv": boolean;
+      "quietMode": boolean;
     };
   }
 }

@@ -16,3 +16,5 @@ pref("discoverEmail", "");
 pref("discoverUseOpenAlex", true);
 pref("discoverUseCrossref", true);
 pref("discoverUseArxiv", true);
+// Companion personality setting (suppresses greetings/contextual bubbles when true).
+pref("quietMode", false);

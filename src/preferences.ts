@@ -112,6 +112,9 @@ function initPane(win: Window, doc: Document): void {
   const discoverArxivInput = doc.getElementById(
     PREF_UI_IDS.discoverArxiv,
   ) as HTMLInputElement | null;
+  const quietModeInput = doc.getElementById(
+    PREF_UI_IDS.quietMode,
+  ) as HTMLInputElement | null;
 
   if (
     !providerSelect ||
@@ -234,6 +237,9 @@ function initPane(win: Window, doc: Document): void {
     if (discoverArxivInput) {
       discoverArxivInput.checked = getPref("discoverUseArxiv") !== false;
     }
+    if (quietModeInput) {
+      quietModeInput.checked = getPref("quietMode") === true;
+    }
     applyProviderHints();
     void refreshKeyHelp();
   };
@@ -281,6 +287,9 @@ function initPane(win: Window, doc: Document): void {
     }
     if (discoverArxivInput) {
       setPref("discoverUseArxiv", Boolean(discoverArxivInput.checked));
+    }
+    if (quietModeInput) {
+      setPref("quietMode", Boolean(quietModeInput.checked));
     }
     const apiKey = keyInput.value.trim();
     if (form.provider !== "mock" && apiKey) {

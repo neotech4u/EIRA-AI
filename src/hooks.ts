@@ -98,6 +98,7 @@ async function onMainWindowUnload(win: any): Promise<void> {
 function onPrefsChanged(): void {
   void panelStore.refreshProviderLabel();
   organizerService.refreshMode();
+  companionService.refreshPrefs();
 }
 
 async function onShutdown(): Promise<void> {

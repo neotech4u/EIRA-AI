@@ -619,8 +619,29 @@ export function mountSidePanel(
     "div",
     "zrcopilot-companion zrcopilot-companion-idle",
   );
-  companion.setAttribute("role", "img");
+  companion.setAttribute("role", "button");
+  companion.tabIndex = 0;
   companion.setAttribute("aria-label", "EIRA AI companion");
+  companion.addEventListener("click", (event) => {
+    event.stopPropagation();
+    companionService.handleClick();
+  });
+  companion.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      companionService.handleClick();
+    }
+  });
+
+  const companionBubble = makeElement(doc, "div", "zrcopilot-companion-bubble");
+  companionBubble.setAttribute("role", "status");
+  companionBubble.setAttribute("aria-live", "polite");
+  companionBubble.title = "Click to dismiss";
+  companionBubble.hidden = true;
+  companionBubble.addEventListener("click", (event) => {
+    event.stopPropagation();
+    companionService.dismissMessage();
+  });
 
   const companionGlow = makeElement(doc, "span", "zrcopilot-companion-glow");
   const companionBot = makeElement(doc, "span", "zrcopilot-companion-bot");
@@ -680,6 +701,7 @@ export function mountSidePanel(
   companionToggle.setAttribute("aria-expanded", "true");
 
   companionDock.append(companion, companionStatus, companionToggle);
+  composer.append(companionBubble);
   companionSlotAsk.append(companionDock);
 
   panel.append(header, tabs, body);
@@ -756,7 +778,8 @@ export function mountSidePanel(
   let renderedBadge = "";
   let renderedAsset = "companion.png";
   const renderCompanion = () => {
-    const { state: mood, meta } = companionService.getSnapshot();
+    const { state: mood, meta, message, quietMode } =
+      companionService.getSnapshot();
     const nextClass = `zrcopilot-companion zrcopilot-companion-${mood}`;
     if (companion.className !== nextClass) {
       companion.className = nextClass;
@@ -776,6 +799,26 @@ export function mountSidePanel(
       "zrcopilot-companion-dock-success",
       mood === "success",
     );
+    companionDock.classList.toggle(
+      "zrcopilot-companion-dock-quiet",
+      quietMode,
+    );
+    companionBubble.classList.toggle(
+      "zrcopilot-companion-bubble-error",
+      mood === "error",
+    );
+    companionBubble.classList.toggle(
+      "zrcopilot-companion-bubble-success",
+      mood === "success",
+    );
+    if (message) {
+      if (companionBubble.textContent !== message) {
+        companionBubble.textContent = message;
+      }
+      companionBubble.hidden = false;
+    } else {
+      companionBubble.hidden = true;
+    }
     if (meta.badge !== renderedBadge) {
       renderedBadge = meta.badge;
       const glyph = BADGE_GLYPHS[meta.badge] ?? "";
@@ -783,8 +826,9 @@ export function mountSidePanel(
       companionBadge.dataset.badge = meta.badge;
       companionBadge.hidden = !glyph;
     }
-    companion.setAttribute("aria-label", meta.ariaLabel);
-    companion.title = meta.ariaLabel;
+    const label = quietMode ? `${meta.ariaLabel} (Quiet Mode)` : meta.ariaLabel;
+    companion.setAttribute("aria-label", label);
+    companion.title = label;
   };
 
   const renderOrganize = () => {
@@ -1242,6 +1286,10 @@ export function mountSidePanel(
     if (state.activeTab === "organize") {
       renderOrganize();
       companionDock.classList.add("zrcopilot-companion-dock-corner");
+      companionBubble.classList.remove("zrcopilot-companion-bubble-ask");
+      if (companionBubble.parentElement !== companionDock) {
+        companionDock.insertBefore(companionBubble, companionDock.firstChild);
+      }
       if (body.firstElementChild !== organizeView) {
         body.replaceChildren(organizeView, companionDock);
       } else if (companionDock.parentElement !== body) {
@@ -1253,6 +1301,10 @@ export function mountSidePanel(
     if (state.activeTab === "discover") {
       renderDiscover();
       companionDock.classList.add("zrcopilot-companion-dock-corner");
+      companionBubble.classList.remove("zrcopilot-companion-bubble-ask");
+      if (companionBubble.parentElement !== companionDock) {
+        companionDock.insertBefore(companionBubble, companionDock.firstChild);
+      }
       if (body.firstElementChild !== discoverView) {
         body.replaceChildren(discoverView, companionDock);
       } else if (companionDock.parentElement !== body) {
@@ -1262,6 +1314,10 @@ export function mountSidePanel(
     }
 
     companionDock.classList.remove("zrcopilot-companion-dock-corner");
+    companionBubble.classList.add("zrcopilot-companion-bubble-ask");
+    if (companionBubble.parentElement !== composer) {
+      composer.append(companionBubble);
+    }
     if (companionDock.parentElement !== companionSlotAsk) {
       companionSlotAsk.append(companionDock);
     }
@@ -1383,8 +1439,18 @@ export function mountSidePanel(
   };
 
   companionService.init();
+  companionService.notifyPanelOpened();
   render();
-  const onPanelActivity = () => companionService.notifyActivity();
+  const onPanelActivity = (event: Event) => {
+    const target = event.target as Node | null;
+    if (
+      target &&
+      (companion.contains(target) || companionBubble.contains(target))
+    ) {
+      return;
+    }
+    companionService.notifyActivity();
+  };
   panel.addEventListener("pointerdown", onPanelActivity);
   const unsubPanel = panelStore.subscribe(render);
   const unsubOrg = organizerService.subscribe(render);

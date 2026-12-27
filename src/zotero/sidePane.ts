@@ -198,7 +198,7 @@ export class SidePaneManager {
     }
     this.applyCollapsed(dock, collapsed);
     if (!collapsed) {
-      companionService.notifyActivity();
+      companionService.notifyPanelOpened();
     }
     if (options.persist !== false) {
       setPref("panelCollapsed", collapsed);
