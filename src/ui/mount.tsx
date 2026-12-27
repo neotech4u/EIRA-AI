@@ -277,34 +277,15 @@ export function mountSidePanel(
   const panel = makeElement(doc, "div", "zrcopilot-panel");
   panel.setAttribute("data-testid", "zrcopilot-panel");
 
-  // ── Header with animated EIRA AI companion ───────────────────────────────
+  // ── Header ───────────────────────────────────────────────────────────────
   const header = makeElement(doc, "div", "zrcopilot-header");
   const brand = makeElement(doc, "div", "zrcopilot-brand");
-
-  const companion = makeElement(
-    doc,
-    "div",
-    "zrcopilot-companion zrcopilot-companion-idle",
-  );
-  companion.setAttribute("role", "img");
-  companion.setAttribute("aria-label", "EIRA AI companion");
-
-  const companionGlow = makeElement(doc, "span", "zrcopilot-companion-glow");
-  const companionBot = makeElement(doc, "span", "zrcopilot-companion-bot");
-  const companionImg = makeElement(doc, "img", "zrcopilot-companion-image");
-  companionImg.src = `chrome://${config.addonRef}/content/icons/favicon.png`;
-  companionImg.alt = "";
-  companionImg.width = 28;
-  companionImg.height = 28;
-  companionBot.append(companionImg);
-  const companionOrbit = makeElement(doc, "span", "zrcopilot-companion-orbit");
-  companion.append(companionGlow, companionBot, companionOrbit);
 
   const brandText = makeElement(doc, "div", "zrcopilot-brand-text");
   brandText.append(
     makeElement(doc, "span", "zrcopilot-brand-name", "EIRA AI"),
   );
-  brand.append(companion, brandText);
+  brand.append(brandText);
 
   const actions = makeElement(doc, "div", "zrcopilot-header-actions");
   const historyButton = makeButton(
@@ -510,7 +491,17 @@ export function mountSidePanel(
   footerActions.append(retryButton, newChatButton);
   footer.append(footerActions);
 
-  composer.append(chips, preview, quickActionsRow, toolRow, inputRow, footer);
+  const composerAssist = makeElement(doc, "div", "zrcopilot-composer-assist");
+  const composerAssistLeft = makeElement(
+    doc,
+    "div",
+    "zrcopilot-composer-assist-left",
+  );
+  composerAssistLeft.append(quickActionsRow, toolRow);
+  const companionSlotAsk = makeElement(doc, "div", "zrcopilot-companion-slot-ask");
+  composerAssist.append(composerAssistLeft, companionSlotAsk);
+
+  composer.append(chips, preview, composerAssist, inputRow, footer);
   askView.append(historyDrawer, messages, empty, status, composer);
 
   // ── ORGANIZE VIEW ────────────────────────────────────────────────────────
@@ -617,6 +608,65 @@ export function mountSidePanel(
   discScroll.append(discResultsEl);
   discoverView.append(discControls, discBanners, discScroll);
 
+  // ── Transparent EIRA companion (beside quick actions on Ask; corner on Organize/Discover) ──
+  let companionMinimized = false;
+  const companionDock = makeElement(doc, "div", "zrcopilot-companion-dock");
+  companionDock.setAttribute("data-testid", "zrcopilot-companion-dock");
+
+  const companion = makeElement(
+    doc,
+    "div",
+    "zrcopilot-companion zrcopilot-companion-idle",
+  );
+  companion.setAttribute("role", "img");
+  companion.setAttribute("aria-label", "EIRA AI companion");
+
+  const companionGlow = makeElement(doc, "span", "zrcopilot-companion-glow");
+  const companionBot = makeElement(doc, "span", "zrcopilot-companion-bot");
+  const companionImg = makeElement(doc, "img", "zrcopilot-companion-image");
+  companionImg.src = `chrome://${config.addonRef}/content/icons/companion.png`;
+  companionImg.alt = "";
+  companionImg.width = 56;
+  companionImg.height = 62;
+  companionBot.append(companionImg);
+  const companionOrbit = makeElement(doc, "span", "zrcopilot-companion-orbit");
+  companion.append(companionGlow, companionBot, companionOrbit);
+
+  const companionStatus = makeElement(
+    doc,
+    "span",
+    "zrcopilot-companion-status",
+    "Ready",
+  );
+
+  const companionToggle = makeButton(
+    doc,
+    "▾",
+    "zrcopilot-icon-button zrcopilot-companion-toggle",
+    () => {
+      companionMinimized = !companionMinimized;
+      companionDock.classList.toggle(
+        "zrcopilot-companion-dock-minimized",
+        companionMinimized,
+      );
+      companionToggle.textContent = companionMinimized ? "▴" : "▾";
+      companionToggle.title = companionMinimized
+        ? "Expand companion"
+        : "Minimize companion";
+      companionToggle.setAttribute("aria-label", companionToggle.title);
+      companionToggle.setAttribute(
+        "aria-expanded",
+        String(!companionMinimized),
+      );
+    },
+    "Minimize companion",
+  );
+  companionToggle.setAttribute("aria-label", "Minimize companion");
+  companionToggle.setAttribute("aria-expanded", "true");
+
+  companionDock.append(companion, companionStatus, companionToggle);
+  companionSlotAsk.append(companionDock);
+
   panel.append(header, tabs, body);
   container.replaceChildren(panel);
 
@@ -701,6 +751,19 @@ export function mountSidePanel(
         : mood === "error"
           ? "EIRA AI needs attention"
           : "EIRA AI companion";
+    const statusText =
+      mood === "thinking"
+        ? "Working…"
+        : mood === "error"
+          ? "Needs attention"
+          : "Ready";
+    if (companionStatus.textContent !== statusText) {
+      companionStatus.textContent = statusText;
+    }
+    companionDock.classList.toggle(
+      "zrcopilot-companion-dock-error",
+      mood === "error",
+    );
     companion.setAttribute("aria-label", label);
     companion.title = label;
   };
@@ -1168,20 +1231,30 @@ export function mountSidePanel(
 
     if (state.activeTab === "organize") {
       renderOrganize();
+      companionDock.classList.add("zrcopilot-companion-dock-corner");
       if (body.firstElementChild !== organizeView) {
-        body.replaceChildren(organizeView);
+        body.replaceChildren(organizeView, companionDock);
+      } else if (companionDock.parentElement !== body) {
+        body.append(companionDock);
       }
       return;
     }
 
     if (state.activeTab === "discover") {
       renderDiscover();
+      companionDock.classList.add("zrcopilot-companion-dock-corner");
       if (body.firstElementChild !== discoverView) {
-        body.replaceChildren(discoverView);
+        body.replaceChildren(discoverView, companionDock);
+      } else if (companionDock.parentElement !== body) {
+        body.append(companionDock);
       }
       return;
     }
 
+    companionDock.classList.remove("zrcopilot-companion-dock-corner");
+    if (companionDock.parentElement !== companionSlotAsk) {
+      companionSlotAsk.append(companionDock);
+    }
     if (body.firstElementChild !== askView) {
       body.replaceChildren(askView);
     }
