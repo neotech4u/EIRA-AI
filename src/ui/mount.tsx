@@ -2,9 +2,13 @@ import { config } from "../../package.json";
 import { PREF_PANE_ID } from "../constants";
 import { QUICK_ACTIONS } from "../core/conversation";
 import {
+  BREAK_MAX_MINUTES,
+  BREAK_MIN_MINUTES,
   FOCUS_MAX_MINUTES,
   FOCUS_MIN_MINUTES,
   FOCUS_PRESETS_MIN,
+  TIMER_PHASE_LABELS,
+  type TimerPhase,
 } from "../core/focusTimer";
 import { renderMarkdown } from "../core/markdown";
 import { buildAskMessages } from "../core/prompt";
@@ -710,16 +714,78 @@ export function mountSidePanel(
   composer.append(companionBubble);
   companionSlotAsk.append(companionDock);
 
-  // ── Focus Timer bar (compact bottom strip, shared across all tabs) ───────
+  // ── Focus & Break Timer (compact bottom strip, shared across all tabs) ──
   const SVG_NS = "http://www.w3.org/2000/svg";
   const FOCUS_RING_RADIUS = 9;
   const FOCUS_RING_CIRCUMFERENCE = 2 * Math.PI * FOCUS_RING_RADIUS;
   let focusPopoverOpen = false;
 
+  const focusWrap = makeElement(doc, "div", "zrcopilot-focus-wrap");
+  focusWrap.setAttribute("data-phase", "focus");
+  focusWrap.setAttribute("data-status", "ready");
+  focusWrap.setAttribute("role", "region");
+  focusWrap.setAttribute("aria-label", "Focus and break timer");
+
+  // Shown only right after a focus or break phase finishes.
+  const focusOffer = makeElement(doc, "div", "zrcopilot-focus-offer");
+  focusOffer.hidden = true;
+  const focusOfferText = makeElement(doc, "span", "zrcopilot-focus-offer-text");
+  const focusOfferActions = makeElement(
+    doc,
+    "div",
+    "zrcopilot-focus-offer-actions",
+  );
+  const focusOfferShortBtn = makeButton(
+    doc,
+    "Short",
+    "zrcopilot-focus-btn zrcopilot-focus-btn-primary",
+    () => {
+      focusPopoverOpen = false;
+      focusTimerService.startBreak("shortBreak");
+    },
+    "Start a short break",
+  );
+  const focusOfferLongBtn = makeButton(
+    doc,
+    "Long",
+    "zrcopilot-focus-btn",
+    () => {
+      focusPopoverOpen = false;
+      focusTimerService.startBreak("longBreak");
+    },
+    "Start a long break",
+  );
+  const focusOfferNextFocusBtn = makeButton(
+    doc,
+    "Focus",
+    "zrcopilot-focus-btn zrcopilot-focus-btn-primary",
+    () => {
+      focusPopoverOpen = false;
+      focusTimerService.startNextFocus();
+    },
+    "Start another focus session",
+  );
+  const focusOfferSkipBtn = makeButton(
+    doc,
+    "Skip",
+    "zrcopilot-focus-btn",
+    () => {
+      focusPopoverOpen = false;
+      focusTimerService.skipBreak();
+    },
+    "Skip and return to Focus",
+  );
+  focusOfferActions.append(
+    focusOfferShortBtn,
+    focusOfferLongBtn,
+    focusOfferNextFocusBtn,
+    focusOfferSkipBtn,
+  );
+  focusOffer.append(focusOfferText, focusOfferActions);
+
   const focusBar = makeElement(doc, "div", "zrcopilot-focus-bar");
+  focusBar.setAttribute("data-phase", "focus");
   focusBar.setAttribute("data-status", "ready");
-  focusBar.setAttribute("role", "region");
-  focusBar.setAttribute("aria-label", "Focus timer");
 
   const focusLeft = makeElement(doc, "div", "zrcopilot-focus-left");
   const focusRing = doc.createElementNS(SVG_NS, "svg");
@@ -748,15 +814,15 @@ export function mountSidePanel(
 
   const focusTimeEl = makeElement(doc, "span", "zrcopilot-focus-time", "25:00");
   focusTimeEl.setAttribute("aria-live", "off");
-  const focusStatusEl = makeElement(
+  const focusMetaEl = makeElement(
     doc,
     "span",
     "zrcopilot-focus-status",
-    "Ready",
+    "Focus · Ready",
   );
-  focusStatusEl.setAttribute("role", "status");
-  focusStatusEl.setAttribute("aria-live", "polite");
-  focusLeft.append(focusRing, focusTimeEl, focusStatusEl);
+  focusMetaEl.setAttribute("role", "status");
+  focusMetaEl.setAttribute("aria-live", "polite");
+  focusLeft.append(focusRing, focusTimeEl, focusMetaEl);
 
   const focusControls = makeElement(doc, "div", "zrcopilot-focus-controls");
   const focusDurationBtn = makeButton(
@@ -768,6 +834,8 @@ export function mountSidePanel(
       if (focusPopoverOpen) {
         const snap = focusTimerService.getSnapshot();
         focusCustomInput.value = String(snap.selectedMinutes);
+        shortBreakInput.value = String(snap.shortBreakMinutes);
+        longBreakInput.value = String(snap.longBreakMinutes);
         focusTimerService.clearValidationError();
       }
       renderFocusTimer();
@@ -775,7 +843,7 @@ export function mountSidePanel(
         focusCustomInput.focus?.();
       }
     },
-    "Choose focus duration",
+    "Configure focus and break durations",
   );
   focusDurationBtn.setAttribute("aria-expanded", "false");
 
@@ -794,7 +862,7 @@ export function mountSidePanel(
         focusTimerService.start();
       }
     },
-    "Start focus timer",
+    "Start timer",
   );
 
   const focusResetBtn = makeButton(
@@ -804,15 +872,44 @@ export function mountSidePanel(
     () => {
       focusTimerService.reset();
     },
-    "Reset focus timer",
+    "Reset current phase",
   );
-  focusResetBtn.setAttribute("aria-label", "Reset focus timer");
+  focusResetBtn.setAttribute("aria-label", "Reset current phase");
   focusControls.append(focusDurationBtn, focusPrimaryBtn, focusResetBtn);
 
   const focusPopover = makeElement(doc, "div", "zrcopilot-focus-popover");
   focusPopover.hidden = true;
+
+  // Phase selector (user always keeps full control over transitions).
   focusPopover.append(
-    makeElement(doc, "div", "zrcopilot-focus-popover-title", "Session length"),
+    makeElement(doc, "div", "zrcopilot-focus-popover-title", "Mode"),
+  );
+  const focusPhaseRow = makeElement(doc, "div", "zrcopilot-focus-presets");
+  const PHASE_SHORT_LABELS: Record<TimerPhase, string> = {
+    focus: "Focus",
+    shortBreak: "Short",
+    longBreak: "Long",
+  };
+  const focusPhaseButtons = (
+    ["focus", "shortBreak", "longBreak"] as TimerPhase[]
+  ).map((phase) => {
+    const btn = makeButton(
+      doc,
+      PHASE_SHORT_LABELS[phase],
+      "zrcopilot-focus-btn zrcopilot-focus-preset",
+      () => {
+        focusTimerService.selectPhase(phase);
+        renderFocusTimer();
+      },
+      `Switch to ${TIMER_PHASE_LABELS[phase]}`,
+    );
+    focusPhaseRow.append(btn);
+    return { phase, btn };
+  });
+
+  focusPopover.append(
+    focusPhaseRow,
+    makeElement(doc, "div", "zrcopilot-focus-popover-title", "Focus length"),
   );
   const focusPresetsRow = makeElement(doc, "div", "zrcopilot-focus-presets");
   const focusPresetButtons = FOCUS_PRESETS_MIN.map((minutes) => {
@@ -823,7 +920,6 @@ export function mountSidePanel(
       () => {
         if (focusTimerService.selectPreset(minutes)) {
           focusCustomInput.value = String(minutes);
-          focusPopoverOpen = false;
           renderFocusTimer();
         }
       },
@@ -844,7 +940,7 @@ export function mountSidePanel(
   focusCustomInput.max = String(FOCUS_MAX_MINUTES);
   focusCustomInput.step = "1";
   focusCustomInput.placeholder = `${FOCUS_MIN_MINUTES}–${FOCUS_MAX_MINUTES} min`;
-  focusCustomInput.setAttribute("aria-label", "Custom duration in minutes");
+  focusCustomInput.setAttribute("aria-label", "Custom focus duration in minutes");
   const focusCustomSetBtn = makeButton(
     doc,
     "Set",
@@ -856,7 +952,6 @@ export function mountSidePanel(
   focusCustomForm.addEventListener("submit", (event) => {
     event.preventDefault();
     if (focusTimerService.applyCustomMinutes(focusCustomInput.value)) {
-      focusPopoverOpen = false;
       renderFocusTimer();
     }
   });
@@ -867,6 +962,92 @@ export function mountSidePanel(
 
   const focusErrorEl = makeElement(doc, "div", "zrcopilot-focus-error");
   focusErrorEl.hidden = true;
+
+  // Break duration controls
+  const breakTitle = makeElement(
+    doc,
+    "div",
+    "zrcopilot-focus-popover-title",
+    "Break lengths (min)",
+  );
+  const breakForm = makeElement(doc, "form", "zrcopilot-focus-breaks");
+  const shortBreakLabel = makeElement(doc, "label", "zrcopilot-focus-break-field");
+  shortBreakLabel.append(makeElement(doc, "span", "", "Short"));
+  const shortBreakInput = makeElement(
+    doc,
+    "input",
+    "zrcopilot-focus-custom-input",
+  );
+  shortBreakInput.type = "number";
+  shortBreakInput.min = String(BREAK_MIN_MINUTES);
+  shortBreakInput.max = String(BREAK_MAX_MINUTES);
+  shortBreakInput.step = "1";
+  shortBreakInput.setAttribute("aria-label", "Short break duration in minutes");
+  shortBreakLabel.append(shortBreakInput);
+
+  const longBreakLabel = makeElement(doc, "label", "zrcopilot-focus-break-field");
+  longBreakLabel.append(makeElement(doc, "span", "", "Long"));
+  const longBreakInput = makeElement(
+    doc,
+    "input",
+    "zrcopilot-focus-custom-input",
+  );
+  longBreakInput.type = "number";
+  longBreakInput.min = String(BREAK_MIN_MINUTES);
+  longBreakInput.max = String(BREAK_MAX_MINUTES);
+  longBreakInput.step = "1";
+  longBreakInput.setAttribute("aria-label", "Long break duration in minutes");
+  longBreakLabel.append(longBreakInput);
+
+  const breakSaveBtn = makeButton(
+    doc,
+    "Set",
+    "zrcopilot-focus-btn",
+    undefined,
+    "Save break durations",
+  );
+  breakSaveBtn.type = "submit";
+  breakForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const okShort = focusTimerService.applyBreakMinutes(
+      "shortBreak",
+      shortBreakInput.value,
+    );
+    if (!okShort) return;
+    focusTimerService.applyBreakMinutes("longBreak", longBreakInput.value);
+  });
+  shortBreakInput.addEventListener("input", () => {
+    focusTimerService.clearValidationError();
+  });
+  longBreakInput.addEventListener("input", () => {
+    focusTimerService.clearValidationError();
+  });
+  breakForm.append(shortBreakLabel, longBreakLabel, breakSaveBtn);
+
+  const breakErrorEl = makeElement(doc, "div", "zrcopilot-focus-error");
+  breakErrorEl.hidden = true;
+
+  // Cycle summary & safe reset
+  const focusCycleRow = makeElement(doc, "div", "zrcopilot-focus-cycle-row");
+  const focusCycleCountEl = makeElement(
+    doc,
+    "span",
+    "zrcopilot-focus-cycle-count",
+    "Completed: 0",
+  );
+  const focusNewCycleBtn = makeButton(
+    doc,
+    "New cycle",
+    "zrcopilot-link-button",
+    () => {
+      focusTimerService.resetCycle();
+      focusPopoverOpen = false;
+      renderFocusTimer();
+    },
+    "Reset completed count and return to Focus",
+  );
+  focusCycleRow.append(focusCycleCountEl, focusNewCycleBtn);
+
   focusPopover.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -876,11 +1057,20 @@ export function mountSidePanel(
       focusDurationBtn.focus?.();
     }
   });
-  focusPopover.append(focusPresetsRow, focusCustomForm, focusErrorEl);
+  focusPopover.append(
+    focusPresetsRow,
+    focusCustomForm,
+    focusErrorEl,
+    breakTitle,
+    breakForm,
+    breakErrorEl,
+    focusCycleRow,
+  );
 
   focusBar.append(focusPopover, focusLeft, focusControls);
+  focusWrap.append(focusOffer, focusBar);
 
-  panel.append(header, tabs, body, focusBar);
+  panel.append(header, tabs, body, focusWrap);
   container.replaceChildren(panel);
 
   const messageRows = new Map<string, MessageRow>();
@@ -961,9 +1151,16 @@ export function mountSidePanel(
       message,
       quietMode,
       isFocusing,
+      isOnBreak,
+      breakKind,
     } = companionService.getSnapshot();
     const showFocusLabel =
       isFocusing && mood === "working" && !signals.isWorking;
+    const showShortBreakLabel =
+      isOnBreak && breakKind === "shortBreak" && mood === "idle";
+    const showLongBreakLabel =
+      isOnBreak && breakKind === "longBreak" && mood === "sleeping";
+    const showBreakStyle = showShortBreakLabel || showLongBreakLabel;
     const nextClass = `zrcopilot-companion zrcopilot-companion-${mood}`;
     if (companion.className !== nextClass) {
       companion.className = nextClass;
@@ -972,7 +1169,13 @@ export function mountSidePanel(
       renderedAsset = meta.asset;
       companionImg.src = `chrome://${config.addonRef}/content/icons/${meta.asset}`;
     }
-    const statusText = showFocusLabel ? "Focusing" : meta.statusText;
+    const statusText = showFocusLabel
+      ? "Focusing"
+      : showShortBreakLabel
+        ? "Short break"
+        : showLongBreakLabel
+          ? "Long break"
+          : meta.statusText;
     if (companionStatus.textContent !== statusText) {
       companionStatus.textContent = statusText;
     }
@@ -991,6 +1194,10 @@ export function mountSidePanel(
     companionDock.classList.toggle(
       "zrcopilot-companion-dock-focusing",
       showFocusLabel,
+    );
+    companionDock.classList.toggle(
+      "zrcopilot-companion-dock-break",
+      showBreakStyle,
     );
     companionBubble.classList.toggle(
       "zrcopilot-companion-bubble-error",
@@ -1017,7 +1224,11 @@ export function mountSidePanel(
     }
     const baseLabel = showFocusLabel
       ? "EIRA AI is focusing with you"
-      : meta.ariaLabel;
+      : showShortBreakLabel
+        ? "EIRA AI is relaxing on a short break"
+        : showLongBreakLabel
+          ? "EIRA AI is resting on a long break"
+          : meta.ariaLabel;
     const label = quietMode ? `${baseLabel} (Quiet Mode)` : baseLabel;
     companion.setAttribute("aria-label", label);
     companion.title = label;
@@ -1025,17 +1236,21 @@ export function mountSidePanel(
 
   const renderFocusTimer = () => {
     const snap = focusTimerService.getSnapshot();
+    focusWrap.setAttribute("data-phase", snap.phase);
+    focusWrap.setAttribute("data-status", snap.status);
+    focusBar.setAttribute("data-phase", snap.phase);
     focusBar.setAttribute("data-status", snap.status);
     if (focusTimeEl.textContent !== snap.formattedTime) {
       focusTimeEl.textContent = snap.formattedTime;
     }
-    if (focusStatusEl.textContent !== snap.statusLabel) {
-      focusStatusEl.textContent = snap.statusLabel;
+    const metaText = `${snap.phaseLabel} · ${snap.statusLabel}`;
+    if (focusMetaEl.textContent !== metaText) {
+      focusMetaEl.textContent = metaText;
     }
     const offset = FOCUS_RING_CIRCUMFERENCE * (1 - snap.progress);
     ringProgress.setAttribute("stroke-dashoffset", offset.toFixed(2));
 
-    const durationLabel = `${snap.selectedMinutes}m ▾`;
+    const durationLabel = `${snap.phaseMinutes}m ▾`;
     if (focusDurationBtn.textContent !== durationLabel) {
       focusDurationBtn.textContent = durationLabel;
     }
@@ -1049,22 +1264,62 @@ export function mountSidePanel(
           : "Start";
     const primaryTitle =
       snap.status === "focusing"
-        ? "Pause focus timer"
+        ? `Pause ${snap.phaseLabel.toLowerCase()}`
         : snap.status === "paused"
-          ? "Resume focus timer"
-          : "Start focus timer";
+          ? `Resume ${snap.phaseLabel.toLowerCase()}`
+          : `Start ${snap.phaseLabel.toLowerCase()}`;
     if (focusPrimaryBtn.textContent !== primaryLabel) {
       focusPrimaryBtn.textContent = primaryLabel;
     }
     focusPrimaryBtn.title = primaryTitle;
     focusResetBtn.disabled = snap.status === "ready";
 
+    // Completion transition offer (user stays in control of every transition).
+    const showOffer = snap.status === "completed";
+    focusOffer.hidden = !showOffer;
+    if (showOffer) {
+      if (snap.phase === "focus") {
+        focusOfferText.textContent = snap.suggestLongBreak
+          ? `Focus #${snap.completedFocusCount} done — long break?`
+          : `Focus #${snap.completedFocusCount} complete`;
+        focusOfferShortBtn.textContent = `Short (${snap.shortBreakMinutes}m)`;
+        focusOfferLongBtn.textContent = `Long (${snap.longBreakMinutes}m)`;
+        focusOfferShortBtn.classList.toggle(
+          "zrcopilot-focus-btn-primary",
+          !snap.suggestLongBreak,
+        );
+        focusOfferLongBtn.classList.toggle(
+          "zrcopilot-focus-btn-primary",
+          snap.suggestLongBreak,
+        );
+        focusOfferShortBtn.hidden = false;
+        focusOfferLongBtn.hidden = false;
+        focusOfferNextFocusBtn.hidden = true;
+      } else {
+        focusOfferText.textContent = "Break complete";
+        focusOfferNextFocusBtn.textContent = `Focus (${snap.selectedMinutes}m)`;
+        focusOfferShortBtn.hidden = true;
+        focusOfferLongBtn.hidden = true;
+        focusOfferNextFocusBtn.hidden = false;
+      }
+    }
+
     focusPopover.hidden = !focusPopoverOpen;
+    for (const { phase, btn } of focusPhaseButtons) {
+      btn.classList.toggle(
+        "zrcopilot-focus-preset-active",
+        snap.phase === phase,
+      );
+    }
     for (const { minutes, btn } of focusPresetButtons) {
       btn.classList.toggle(
         "zrcopilot-focus-preset-active",
         snap.selectedMinutes === minutes,
       );
+    }
+    const countText = `Completed: ${snap.completedFocusCount}`;
+    if (focusCycleCountEl.textContent !== countText) {
+      focusCycleCountEl.textContent = countText;
     }
     if (snap.validationError) {
       focusErrorEl.textContent = snap.validationError;
@@ -1072,6 +1327,13 @@ export function mountSidePanel(
     } else {
       focusErrorEl.textContent = "";
       focusErrorEl.hidden = true;
+    }
+    if (snap.breakValidationError) {
+      breakErrorEl.textContent = snap.breakValidationError;
+      breakErrorEl.hidden = false;
+    } else {
+      breakErrorEl.textContent = "";
+      breakErrorEl.hidden = true;
     }
   };
 

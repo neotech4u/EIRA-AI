@@ -108,7 +108,11 @@ export type CompanionMessageCategory =
   | "discovering"
   | "noteSaved"
   | "error"
+  | "focusStart"
   | "focusComplete"
+  | "shortBreakStart"
+  | "longBreakStart"
+  | "breakComplete"
   | "clickIdle"
   | "clickBusy";
 
@@ -169,10 +173,26 @@ export const COMPANION_MESSAGES: Record<
     "Something went wrong. Let's try again.",
     "Hit a snag — check the message and retry.",
   ],
+  focusStart: [
+    "Another focused session begins!",
+    "Focus mode on — you've got this.",
+  ],
   focusComplete: [
+    "Well done! Time for a short break.",
     "Focus session complete! Great work.",
-    "Nice focus block — well done!",
-    "Session finished! Take a breather whenever you're ready.",
+    "Nice focus block — ready for a quick break?",
+  ],
+  shortBreakStart: [
+    "Take a moment to recharge.",
+    "Short break started — relax your eyes.",
+  ],
+  longBreakStart: [
+    "Great stretch of focus! Enjoy a longer break.",
+    "Long break started — step back and recharge.",
+  ],
+  breakComplete: [
+    "Ready to get back to research?",
+    "Break's over — ready when you are!",
   ],
   clickIdle: [
     "I am ready when you are.",
@@ -246,6 +266,8 @@ export interface CompanionSignals {
   isOrganizing: boolean;
   isDiscovering: boolean;
   isFocusing: boolean;
+  isOnBreak: boolean;
+  breakKind: "shortBreak" | "longBreak" | null;
   transient: "success" | "error" | null;
   isSleeping: boolean;
 }
@@ -260,6 +282,8 @@ export function createInitialCompanionSignals(): CompanionSignals {
     isOrganizing: false,
     isDiscovering: false,
     isFocusing: false,
+    isOnBreak: false,
+    breakKind: null,
     transient: null,
     isSleeping: false,
   };
@@ -285,6 +309,9 @@ export function resolveCompanionState(
   if (signals.transient === "error") return "error";
   if (signals.transient === "success") return "success";
   if (signals.isFocusing) return "working";
+  if (signals.isOnBreak) {
+    return signals.breakKind === "longBreak" ? "sleeping" : "idle";
+  }
   if (signals.isReading) return "reading";
   if (signals.isSleeping) return "sleeping";
   return "idle";

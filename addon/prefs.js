@@ -20,4 +20,6 @@ pref("discoverUseArxiv", true);
 pref("quietMode", false);
 // Focus timer duration preference (minutes) and active/paused session snapshot.
 pref("focusMinutes", 25);
+pref("shortBreakMinutes", 5);
+pref("longBreakMinutes", 15);
 pref("focusSessionJson", "");

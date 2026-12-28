@@ -22,6 +22,8 @@ declare namespace _ZoteroTypes {
       "discoverUseArxiv": boolean;
       "quietMode": boolean;
       "focusMinutes": number;
+      "shortBreakMinutes": number;
+      "longBreakMinutes": number;
       "focusSessionJson": string;
     };
   }

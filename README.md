@@ -128,7 +128,7 @@ Planned features we aim to bring in future releases:
 
 1. Download `eira-ai.xpi` from [GitHub Releases](https://github.com/neotech4u/EIRA-AI/releases):
    - **Stable (recommended):** [EIRA AI `v0.1.21`](https://github.com/neotech4u/EIRA-AI/releases/tag/v0.1.21) — verified in Zotero 11; includes persistent chat history, quick-action chips, per-message Copy/Save, 9-state companion poses, contextual speech bubbles, click interaction, and Quiet Mode ([direct download](https://github.com/neotech4u/EIRA-AI/releases/download/v0.1.21/eira-ai.xpi))
-   - **Beta (pre-release):** [EIRA AI `v0.1.22-beta.1`](https://github.com/neotech4u/EIRA-AI/releases/tag/v0.1.22-beta.1) — adds the compact Focus Timer (25/45/60m & custom duration, progress ring, safe restart recovery, and companion focus sync) ([direct download](https://github.com/neotech4u/EIRA-AI/releases/download/v0.1.22-beta.1/eira-ai.xpi))
+   - **Beta (pre-release):** [EIRA AI `v0.1.22-beta.2`](https://github.com/neotech4u/EIRA-AI/releases/tag/v0.1.22-beta.2) — adds the Focus & Break Timer cycle (short/long/custom breaks, completion offers, skip/reset cycle, safe restart recovery, and companion break reactions) ([direct download](https://github.com/neotech4u/EIRA-AI/releases/download/v0.1.22-beta.2/eira-ai.xpi))
    - **Previous stable:** [EIRA AI `v0.1.20`](https://github.com/neotech4u/EIRA-AI/releases/tag/v0.1.20) ([direct download](https://github.com/neotech4u/EIRA-AI/releases/download/v0.1.20/eira-ai.xpi))
 2. In Zotero 11, open **Tools → Plugins → gear menu → Install Plugin From File…** and select `eira-ai.xpi`.
 3. Open **Edit → Settings → EIRA AI** to choose a provider (or select **Mock / demo** to try the interface without an API key).
