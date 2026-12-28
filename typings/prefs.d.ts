@@ -21,6 +21,8 @@ declare namespace _ZoteroTypes {
       "discoverUseCrossref": boolean;
       "discoverUseArxiv": boolean;
       "quietMode": boolean;
+      "focusMinutes": number;
+      "focusSessionJson": string;
     };
   }
 }

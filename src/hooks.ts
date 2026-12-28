@@ -1,6 +1,7 @@
 import { config } from "../package.json";
 import { companionService } from "./services/companionService";
 import { discoveryService } from "./services/discoveryService";
+import { focusTimerService } from "./services/focusTimerService";
 import { organizerService } from "./services/organizerService";
 import { panelStore } from "./ui/store";
 import { installWebGlobals } from "./utils/runtime";
@@ -57,6 +58,12 @@ async function onStartup(): Promise<void> {
   }
 
   try {
+    focusTimerService.init();
+  } catch (error) {
+    log("Could not start focus timer service", error);
+  }
+
+  try {
     companionService.init();
     companionService.registerTabObserver();
   } catch (error) {
@@ -80,6 +87,7 @@ async function onMainWindowLoad(win: any): Promise<void> {
   try {
     win.MozXULElement?.insertFTLIfNeeded(`${config.addonRef}-addon.ftl`);
     sidePane.ensureForWindow(win);
+    focusTimerService.registerWindowObserver(win);
     companionService.registerTabObserver();
   } catch (error) {
     // A Zotero markup change must never break the window itself.
@@ -89,6 +97,7 @@ async function onMainWindowLoad(win: any): Promise<void> {
 
 async function onMainWindowUnload(win: any): Promise<void> {
   try {
+    focusTimerService.unregisterWindowObserver(win);
     sidePane.removeForWindow(win);
   } catch (error) {
     log("Could not remove side panel from main window", error);
@@ -103,6 +112,7 @@ function onPrefsChanged(): void {
 
 async function onShutdown(): Promise<void> {
   companionService.dispose();
+  focusTimerService.dispose();
   organizerService.unregisterNotifier();
   organizerService.cancel();
   discoveryService.cancel();

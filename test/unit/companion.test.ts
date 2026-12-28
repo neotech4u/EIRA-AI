@@ -98,6 +98,31 @@ test("resolveCompanionState prioritizes active tasks over transient, reading, an
   assert.equal(
     resolveCompanionState({
       ...base,
+      isSleeping: true,
+      isReading: true,
+      isFocusing: true,
+    }),
+    "working",
+  );
+  assert.equal(
+    resolveCompanionState({
+      ...base,
+      isFocusing: true,
+      transient: "success",
+    }),
+    "success",
+  );
+  assert.equal(
+    resolveCompanionState({
+      ...base,
+      isFocusing: true,
+      isThinking: true,
+    }),
+    "thinking",
+  );
+  assert.equal(
+    resolveCompanionState({
+      ...base,
       isDiscovering: true,
       isOrganizing: true,
     }),
@@ -129,6 +154,7 @@ test("all companion message categories contain non-empty predefined phrases", ()
     "discovering",
     "noteSaved",
     "error",
+    "focusComplete",
     "clickIdle",
     "clickBusy",
   ];

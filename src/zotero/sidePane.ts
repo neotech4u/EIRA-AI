@@ -1,5 +1,6 @@
 import { config } from "../../package.json";
 import { companionService } from "../services/companionService";
+import { focusTimerService } from "../services/focusTimerService";
 import { mountSidePanel, unmountSidePanel } from "../ui/mount";
 import { getPref, setPref } from "../utils/prefs";
 
@@ -198,6 +199,7 @@ export class SidePaneManager {
     }
     this.applyCollapsed(dock, collapsed);
     if (!collapsed) {
+      focusTimerService.syncNow();
       companionService.notifyPanelOpened();
     }
     if (options.persist !== false) {

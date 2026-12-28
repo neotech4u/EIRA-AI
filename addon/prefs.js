@@ -18,3 +18,6 @@ pref("discoverUseCrossref", true);
 pref("discoverUseArxiv", true);
 // Companion personality setting (suppresses greetings/contextual bubbles when true).
 pref("quietMode", false);
+// Focus timer duration preference (minutes) and active/paused session snapshot.
+pref("focusMinutes", 25);
+pref("focusSessionJson", "");

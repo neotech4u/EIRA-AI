@@ -13,6 +13,7 @@ import {
 import { getPref } from "../utils/prefs";
 import { cancelTimeout, scheduleTimeout } from "../utils/timers";
 import { discoveryService } from "./discoveryService";
+import { focusTimerService } from "./focusTimerService";
 import { organizerService } from "./organizerService";
 import { panelStore } from "../ui/store";
 
@@ -22,6 +23,7 @@ export interface CompanionSnapshot {
   signals: CompanionSignals;
   message: string | null;
   quietMode: boolean;
+  isFocusing: boolean;
 }
 
 type TimerHandle = ReturnType<typeof scheduleTimeout>;
@@ -64,6 +66,8 @@ class CompanionService {
   private prevDiscBusy = false;
   private prevDiscImporting = 0;
   private prevDiscError: string | null = null;
+  private prevFocusStatus = "ready";
+  private prevFocusCompletedSeq = 0;
 
   getSnapshot = (): CompanionSnapshot => ({
     state: this.state,
@@ -71,6 +75,7 @@ class CompanionService {
     signals: { ...this.signals },
     message: this.message,
     quietMode: this.quietMode,
+    isFocusing: this.signals.isFocusing,
   });
 
   subscribe = (listener: () => void): (() => void) => {
@@ -85,6 +90,7 @@ class CompanionService {
     const askInit = panelStore.getSnapshot();
     const orgInit = organizerService.getSnapshot();
     const discInit = discoveryService.getSnapshot();
+    const focusInit = focusTimerService.getSnapshot();
     this.prevAskStreaming = askInit.isStreaming;
     this.prevLastSavedNote = askInit.lastSavedNote;
     this.prevDraft = askInit.draft;
@@ -96,12 +102,16 @@ class CompanionService {
     this.prevDiscBusy = discInit.busy;
     this.prevDiscImporting = discInit.importingIds.length;
     this.prevDiscError = discInit.error;
+    this.prevFocusStatus = focusInit.status;
+    this.prevFocusCompletedSeq = focusInit.completedSeq;
+    this.signals.isFocusing = focusInit.status === "focusing";
 
     this.quietMode = this.readQuietMode();
     this.storeUnsubs.push(
       panelStore.subscribe(() => this.syncFromAsk()),
       organizerService.subscribe(() => this.syncFromOrganize()),
       discoveryService.subscribe(() => this.syncFromDiscover()),
+      focusTimerService.subscribe(() => this.syncFromFocus()),
     );
     this.recompute();
     this.resetSleepTimer();
@@ -241,7 +251,8 @@ class CompanionService {
       this.signals.isThinking ||
       this.signals.isWorking ||
       this.signals.isOrganizing ||
-      this.signals.isDiscovering;
+      this.signals.isDiscovering ||
+      this.signals.isFocusing;
     if (busy) {
       this.showMessage("clickBusy", { manual: true });
     } else if (wasSleeping) {
@@ -265,11 +276,21 @@ class CompanionService {
     category: CompanionMessageCategory,
     options: { manual?: boolean } = {},
   ): void {
+    const manual = Boolean(options.manual);
+    if (
+      !manual &&
+      this.signals.isFocusing &&
+      category !== "error" &&
+      category !== "noteSaved" &&
+      category !== "focusComplete"
+    ) {
+      return;
+    }
     const now = Date.now();
     if (
       !shouldShowCompanionMessage(category, {
         quietMode: this.quietMode,
-        manual: Boolean(options.manual),
+        manual,
         now,
         lastShownAtByCategory: this.lastShownAtByCategory,
       })
@@ -361,6 +382,7 @@ class CompanionService {
       this.signals.isWorking ||
       this.signals.isOrganizing ||
       this.signals.isDiscovering ||
+      this.signals.isFocusing ||
       this.signals.isAddingContext ||
       this.signals.isSelectingText
     ) {
@@ -509,6 +531,45 @@ class CompanionService {
     else this.clearSleepTimer();
   }
 
+  private syncFromFocus(): void {
+    const snap = focusTimerService.getSnapshot();
+    const focusing = snap.status === "focusing";
+    const wasFocusing = this.prevFocusStatus === "focusing";
+    const completed = snap.completedSeq > this.prevFocusCompletedSeq;
+    const focusChanged = focusing !== wasFocusing;
+
+    this.signals.isFocusing = focusing;
+    this.prevFocusStatus = snap.status;
+    this.prevFocusCompletedSeq = snap.completedSeq;
+
+    if (completed) {
+      this.clearSleepTimer();
+      this.triggerTransient("success");
+      this.showMessage("focusComplete");
+      return;
+    }
+
+    if (focusing && !wasFocusing) {
+      // Starting or resuming focus: wake companion, clear stale bubbles, keep quiet.
+      this.signals.isSleeping = false;
+      this.clearTransient();
+      this.clearSleepTimer();
+      this.dismissMessage();
+    } else if (!focusing && wasFocusing) {
+      // Pausing or resetting focus: return calmly to idle/reading and re-arm sleep timer.
+      if (snap.status === "ready") {
+        this.clearTransient();
+      }
+      this.resetSleepTimer();
+    }
+
+    const prevState = this.state;
+    this.recompute();
+    if (focusChanged && this.state === prevState) {
+      this.emit();
+    }
+  }
+
   private recompute(): void {
     const next = resolveCompanionState(this.signals);
     if (next === this.state) return;
@@ -554,6 +615,8 @@ class CompanionService {
     this.prevDiscBusy = false;
     this.prevDiscImporting = 0;
     this.prevDiscError = null;
+    this.prevFocusStatus = "ready";
+    this.prevFocusCompletedSeq = 0;
     this.lastMessageByCategory = {};
     this.lastShownAtByCategory = {};
     this.sessionStarted = false;

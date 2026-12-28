@@ -108,6 +108,7 @@ export type CompanionMessageCategory =
   | "discovering"
   | "noteSaved"
   | "error"
+  | "focusComplete"
   | "clickIdle"
   | "clickBusy";
 
@@ -167,6 +168,11 @@ export const COMPANION_MESSAGES: Record<
   error: [
     "Something went wrong. Let's try again.",
     "Hit a snag — check the message and retry.",
+  ],
+  focusComplete: [
+    "Focus session complete! Great work.",
+    "Nice focus block — well done!",
+    "Session finished! Take a breather whenever you're ready.",
   ],
   clickIdle: [
     "I am ready when you are.",
@@ -239,6 +245,7 @@ export interface CompanionSignals {
   isWorking: boolean;
   isOrganizing: boolean;
   isDiscovering: boolean;
+  isFocusing: boolean;
   transient: "success" | "error" | null;
   isSleeping: boolean;
 }
@@ -252,6 +259,7 @@ export function createInitialCompanionSignals(): CompanionSignals {
     isWorking: false,
     isOrganizing: false,
     isDiscovering: false,
+    isFocusing: false,
     transient: null,
     isSleeping: false,
   };
@@ -276,6 +284,7 @@ export function resolveCompanionState(
   }
   if (signals.transient === "error") return "error";
   if (signals.transient === "success") return "success";
+  if (signals.isFocusing) return "working";
   if (signals.isReading) return "reading";
   if (signals.isSleeping) return "sleeping";
   return "idle";

@@ -1,10 +1,16 @@
 import { config } from "../../package.json";
 import { PREF_PANE_ID } from "../constants";
 import { QUICK_ACTIONS } from "../core/conversation";
+import {
+  FOCUS_MAX_MINUTES,
+  FOCUS_MIN_MINUTES,
+  FOCUS_PRESETS_MIN,
+} from "../core/focusTimer";
 import { renderMarkdown } from "../core/markdown";
 import { buildAskMessages } from "../core/prompt";
 import { companionService } from "../services/companionService";
 import { discoveryService } from "../services/discoveryService";
+import { focusTimerService } from "../services/focusTimerService";
 import { organizerService } from "../services/organizerService";
 import { cancelTimeout, scheduleTimeout } from "../utils/timers";
 import { panelStore, type PanelState, type PanelTab } from "./store";
@@ -704,7 +710,177 @@ export function mountSidePanel(
   composer.append(companionBubble);
   companionSlotAsk.append(companionDock);
 
-  panel.append(header, tabs, body);
+  // ── Focus Timer bar (compact bottom strip, shared across all tabs) ───────
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const FOCUS_RING_RADIUS = 9;
+  const FOCUS_RING_CIRCUMFERENCE = 2 * Math.PI * FOCUS_RING_RADIUS;
+  let focusPopoverOpen = false;
+
+  const focusBar = makeElement(doc, "div", "zrcopilot-focus-bar");
+  focusBar.setAttribute("data-status", "ready");
+  focusBar.setAttribute("role", "region");
+  focusBar.setAttribute("aria-label", "Focus timer");
+
+  const focusLeft = makeElement(doc, "div", "zrcopilot-focus-left");
+  const focusRing = doc.createElementNS(SVG_NS, "svg");
+  focusRing.setAttribute("class", "zrcopilot-focus-ring");
+  focusRing.setAttribute("viewBox", "0 0 24 24");
+  focusRing.setAttribute("aria-hidden", "true");
+  const ringTrack = doc.createElementNS(SVG_NS, "circle");
+  ringTrack.setAttribute("class", "zrcopilot-focus-ring-track");
+  ringTrack.setAttribute("cx", "12");
+  ringTrack.setAttribute("cy", "12");
+  ringTrack.setAttribute("r", String(FOCUS_RING_RADIUS));
+  const ringProgress = doc.createElementNS(SVG_NS, "circle");
+  ringProgress.setAttribute("class", "zrcopilot-focus-ring-progress");
+  ringProgress.setAttribute("cx", "12");
+  ringProgress.setAttribute("cy", "12");
+  ringProgress.setAttribute("r", String(FOCUS_RING_RADIUS));
+  ringProgress.setAttribute(
+    "stroke-dasharray",
+    String(FOCUS_RING_CIRCUMFERENCE),
+  );
+  ringProgress.setAttribute(
+    "stroke-dashoffset",
+    String(FOCUS_RING_CIRCUMFERENCE),
+  );
+  focusRing.append(ringTrack, ringProgress);
+
+  const focusTimeEl = makeElement(doc, "span", "zrcopilot-focus-time", "25:00");
+  focusTimeEl.setAttribute("aria-live", "off");
+  const focusStatusEl = makeElement(
+    doc,
+    "span",
+    "zrcopilot-focus-status",
+    "Ready",
+  );
+  focusStatusEl.setAttribute("role", "status");
+  focusStatusEl.setAttribute("aria-live", "polite");
+  focusLeft.append(focusRing, focusTimeEl, focusStatusEl);
+
+  const focusControls = makeElement(doc, "div", "zrcopilot-focus-controls");
+  const focusDurationBtn = makeButton(
+    doc,
+    "25m ▾",
+    "zrcopilot-focus-btn zrcopilot-focus-btn-duration",
+    () => {
+      focusPopoverOpen = !focusPopoverOpen;
+      if (focusPopoverOpen) {
+        const snap = focusTimerService.getSnapshot();
+        focusCustomInput.value = String(snap.selectedMinutes);
+        focusTimerService.clearValidationError();
+      }
+      renderFocusTimer();
+      if (focusPopoverOpen) {
+        focusCustomInput.focus?.();
+      }
+    },
+    "Choose focus duration",
+  );
+  focusDurationBtn.setAttribute("aria-expanded", "false");
+
+  const focusPrimaryBtn = makeButton(
+    doc,
+    "Start",
+    "zrcopilot-focus-btn zrcopilot-focus-btn-primary",
+    () => {
+      const snap = focusTimerService.getSnapshot();
+      if (snap.status === "focusing") {
+        focusTimerService.pause();
+      } else if (snap.status === "paused") {
+        focusTimerService.resume();
+      } else {
+        focusPopoverOpen = false;
+        focusTimerService.start();
+      }
+    },
+    "Start focus timer",
+  );
+
+  const focusResetBtn = makeButton(
+    doc,
+    "↺",
+    "zrcopilot-focus-btn zrcopilot-focus-btn-reset",
+    () => {
+      focusTimerService.reset();
+    },
+    "Reset focus timer",
+  );
+  focusResetBtn.setAttribute("aria-label", "Reset focus timer");
+  focusControls.append(focusDurationBtn, focusPrimaryBtn, focusResetBtn);
+
+  const focusPopover = makeElement(doc, "div", "zrcopilot-focus-popover");
+  focusPopover.hidden = true;
+  focusPopover.append(
+    makeElement(doc, "div", "zrcopilot-focus-popover-title", "Session length"),
+  );
+  const focusPresetsRow = makeElement(doc, "div", "zrcopilot-focus-presets");
+  const focusPresetButtons = FOCUS_PRESETS_MIN.map((minutes) => {
+    const btn = makeButton(
+      doc,
+      `${minutes}m`,
+      "zrcopilot-focus-btn zrcopilot-focus-preset",
+      () => {
+        if (focusTimerService.selectPreset(minutes)) {
+          focusCustomInput.value = String(minutes);
+          focusPopoverOpen = false;
+          renderFocusTimer();
+        }
+      },
+      `Set focus duration to ${minutes} minutes`,
+    );
+    focusPresetsRow.append(btn);
+    return { minutes, btn };
+  });
+
+  const focusCustomForm = makeElement(doc, "form", "zrcopilot-focus-custom");
+  const focusCustomInput = makeElement(
+    doc,
+    "input",
+    "zrcopilot-focus-custom-input",
+  );
+  focusCustomInput.type = "number";
+  focusCustomInput.min = String(FOCUS_MIN_MINUTES);
+  focusCustomInput.max = String(FOCUS_MAX_MINUTES);
+  focusCustomInput.step = "1";
+  focusCustomInput.placeholder = `${FOCUS_MIN_MINUTES}–${FOCUS_MAX_MINUTES} min`;
+  focusCustomInput.setAttribute("aria-label", "Custom duration in minutes");
+  const focusCustomSetBtn = makeButton(
+    doc,
+    "Set",
+    "zrcopilot-focus-btn",
+    undefined,
+    "Apply custom focus duration",
+  );
+  focusCustomSetBtn.type = "submit";
+  focusCustomForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (focusTimerService.applyCustomMinutes(focusCustomInput.value)) {
+      focusPopoverOpen = false;
+      renderFocusTimer();
+    }
+  });
+  focusCustomInput.addEventListener("input", () => {
+    focusTimerService.clearValidationError();
+  });
+  focusCustomForm.append(focusCustomInput, focusCustomSetBtn);
+
+  const focusErrorEl = makeElement(doc, "div", "zrcopilot-focus-error");
+  focusErrorEl.hidden = true;
+  focusPopover.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      focusPopoverOpen = false;
+      focusTimerService.clearValidationError();
+      renderFocusTimer();
+      focusDurationBtn.focus?.();
+    }
+  });
+  focusPopover.append(focusPresetsRow, focusCustomForm, focusErrorEl);
+
+  focusBar.append(focusPopover, focusLeft, focusControls);
+
+  panel.append(header, tabs, body, focusBar);
   container.replaceChildren(panel);
 
   const messageRows = new Map<string, MessageRow>();
@@ -778,8 +954,16 @@ export function mountSidePanel(
   let renderedBadge = "";
   let renderedAsset = "companion.png";
   const renderCompanion = () => {
-    const { state: mood, meta, message, quietMode } =
-      companionService.getSnapshot();
+    const {
+      state: mood,
+      meta,
+      signals,
+      message,
+      quietMode,
+      isFocusing,
+    } = companionService.getSnapshot();
+    const showFocusLabel =
+      isFocusing && mood === "working" && !signals.isWorking;
     const nextClass = `zrcopilot-companion zrcopilot-companion-${mood}`;
     if (companion.className !== nextClass) {
       companion.className = nextClass;
@@ -788,8 +972,9 @@ export function mountSidePanel(
       renderedAsset = meta.asset;
       companionImg.src = `chrome://${config.addonRef}/content/icons/${meta.asset}`;
     }
-    if (companionStatus.textContent !== meta.statusText) {
-      companionStatus.textContent = meta.statusText;
+    const statusText = showFocusLabel ? "Focusing" : meta.statusText;
+    if (companionStatus.textContent !== statusText) {
+      companionStatus.textContent = statusText;
     }
     companionDock.classList.toggle(
       "zrcopilot-companion-dock-error",
@@ -802,6 +987,10 @@ export function mountSidePanel(
     companionDock.classList.toggle(
       "zrcopilot-companion-dock-quiet",
       quietMode,
+    );
+    companionDock.classList.toggle(
+      "zrcopilot-companion-dock-focusing",
+      showFocusLabel,
     );
     companionBubble.classList.toggle(
       "zrcopilot-companion-bubble-error",
@@ -826,9 +1015,64 @@ export function mountSidePanel(
       companionBadge.dataset.badge = meta.badge;
       companionBadge.hidden = !glyph;
     }
-    const label = quietMode ? `${meta.ariaLabel} (Quiet Mode)` : meta.ariaLabel;
+    const baseLabel = showFocusLabel
+      ? "EIRA AI is focusing with you"
+      : meta.ariaLabel;
+    const label = quietMode ? `${baseLabel} (Quiet Mode)` : baseLabel;
     companion.setAttribute("aria-label", label);
     companion.title = label;
+  };
+
+  const renderFocusTimer = () => {
+    const snap = focusTimerService.getSnapshot();
+    focusBar.setAttribute("data-status", snap.status);
+    if (focusTimeEl.textContent !== snap.formattedTime) {
+      focusTimeEl.textContent = snap.formattedTime;
+    }
+    if (focusStatusEl.textContent !== snap.statusLabel) {
+      focusStatusEl.textContent = snap.statusLabel;
+    }
+    const offset = FOCUS_RING_CIRCUMFERENCE * (1 - snap.progress);
+    ringProgress.setAttribute("stroke-dashoffset", offset.toFixed(2));
+
+    const durationLabel = `${snap.selectedMinutes}m ▾`;
+    if (focusDurationBtn.textContent !== durationLabel) {
+      focusDurationBtn.textContent = durationLabel;
+    }
+    focusDurationBtn.setAttribute("aria-expanded", String(focusPopoverOpen));
+
+    const primaryLabel =
+      snap.status === "focusing"
+        ? "Pause"
+        : snap.status === "paused"
+          ? "Resume"
+          : "Start";
+    const primaryTitle =
+      snap.status === "focusing"
+        ? "Pause focus timer"
+        : snap.status === "paused"
+          ? "Resume focus timer"
+          : "Start focus timer";
+    if (focusPrimaryBtn.textContent !== primaryLabel) {
+      focusPrimaryBtn.textContent = primaryLabel;
+    }
+    focusPrimaryBtn.title = primaryTitle;
+    focusResetBtn.disabled = snap.status === "ready";
+
+    focusPopover.hidden = !focusPopoverOpen;
+    for (const { minutes, btn } of focusPresetButtons) {
+      btn.classList.toggle(
+        "zrcopilot-focus-preset-active",
+        snap.selectedMinutes === minutes,
+      );
+    }
+    if (snap.validationError) {
+      focusErrorEl.textContent = snap.validationError;
+      focusErrorEl.hidden = false;
+    } else {
+      focusErrorEl.textContent = "";
+      focusErrorEl.hidden = true;
+    }
   };
 
   const renderOrganize = () => {
@@ -1270,6 +1514,7 @@ export function mountSidePanel(
   const render = () => {
     const state = panelStore.getSnapshot();
     renderCompanion();
+    renderFocusTimer();
 
     for (const [tab, button] of tabButtons) {
       const selected = state.activeTab === tab;
@@ -1438,11 +1683,23 @@ export function mountSidePanel(
     newChatButton.hidden = state.messages.length === 0 || state.isStreaming;
   };
 
+  focusTimerService.init();
+  focusTimerService.syncNow();
   companionService.init();
   companionService.notifyPanelOpened();
   render();
   const onPanelActivity = (event: Event) => {
     const target = event.target as Node | null;
+    if (
+      focusPopoverOpen &&
+      target &&
+      !focusPopover.contains(target) &&
+      !focusDurationBtn.contains(target)
+    ) {
+      focusPopoverOpen = false;
+      focusTimerService.clearValidationError();
+      renderFocusTimer();
+    }
     if (
       target &&
       (companion.contains(target) || companionBubble.contains(target))
@@ -1456,12 +1713,14 @@ export function mountSidePanel(
   const unsubOrg = organizerService.subscribe(render);
   const unsubDisc = discoveryService.subscribe(render);
   const unsubCompanion = companionService.subscribe(render);
+  const unsubFocus = focusTimerService.subscribe(renderFocusTimer);
   const unsubscribe = () => {
     panel.removeEventListener("pointerdown", onPanelActivity);
     unsubPanel();
     unsubOrg();
     unsubDisc();
     unsubCompanion();
+    unsubFocus();
   };
   mounts.set(container, {
     unsubscribe,
